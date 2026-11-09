@@ -1,4 +1,5 @@
 import React from 'react';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 export type TabKey = 'beranda' | 'riwayat' | 'asisten-ai' | 'matrix' | 'profil';
 
@@ -8,12 +9,12 @@ interface BottomNavProps {
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) => {
+  const { isOnline } = useOnlineStatus();
   const tabs: { key: TabKey; label: string; icon: string }[] = [
     { key: 'beranda', label: 'Beranda', icon: 'home' },
     { key: 'riwayat', label: 'Riwayat', icon: 'history' },
-    { key: 'asisten-ai', label: 'Asisten AI', icon: 'smart_toy' },
-    { key: 'matrix', label: 'Matrix', icon: 'table_chart' },
-    { key: 'profil', label: 'Profil', icon: 'account_circle' }
+    { key: 'matrix', label: 'Bahan & Target', icon: 'tune' },
+    { key: 'asisten-ai', label: 'Asisten AI', icon: 'psychology' }
   ];
 
   return (
@@ -32,7 +33,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
               }`}
             >
               <div
-                className={`px-3.5 py-1 rounded-full flex items-center justify-center transition-all ${
+                className={`relative px-3.5 py-1 rounded-full flex items-center justify-center transition-all ${
                   isActive ? 'bg-[#7cf994]/40 scale-105' : 'bg-transparent'
                 }`}
               >
@@ -42,6 +43,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
                 >
                   {tab.icon}
                 </span>
+                {tab.key === 'asisten-ai' && !isOnline && (
+                  <span className="absolute top-0.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" title="offline tidak dapat menggunakan fitur AI"></span>
+                )}
               </div>
               <span className="font-label-sm text-[11px]">{tab.label}</span>
             </button>

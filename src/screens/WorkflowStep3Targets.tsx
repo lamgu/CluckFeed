@@ -17,6 +17,8 @@ interface WorkflowStep3Props {
   setAgeUnit: (u: AgeUnit) => void;
   batchKg: number;
   setBatchKg: (b: number) => void;
+  presetTargets?: any[];
+  presetName?: string;
   onCalculate: (customNutrients?: Partial<TargetNutrisi>, customConstraints?: NutrientConstraintSpec[]) => void;
   onBack: () => void;
   onGoHome?: () => void;
@@ -31,13 +33,54 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
   setAgeUnit,
   batchKg,
   setBatchKg,
+  presetTargets,
+  presetName,
   onCalculate,
   onBack,
   onGoHome
 }) => {
   const [isCalculating, setIsCalculating] = useState(false);
-  const [targetMode, setTargetMode] = useState<'sni' | 'custom'>('sni');
+  const [targetMode, setTargetMode] = useState<'preset' | 'sni' | 'custom'>('sni');
   const [showFullComposition, setShowFullComposition] = useState(false);
+
+  // Normalisasi Target dari Preset Aktif jika tersedia
+  const normalizedPresetTargets = useMemo(() => {
+    if (!presetTargets || presetTargets.length === 0) return [];
+    return presetTargets.map((item: any, idx: number) => {
+      const name = item.phase || item.name || `Target ${idx + 1}`;
+      const age = item.ageWeek || '';
+      const cat = item.category || 'broiler';
+      const pk = parseFloat(item.pk || item.protein || 0);
+      const em = parseFloat(item.em || item.energy || 0);
+      const ca = parseFloat(item.ca || item.calcium || 0);
+      const p = parseFloat(item.p || item.phosphorus || 0);
+      const lys = parseFloat(item.lys || item.lysine || 0);
+      const met = parseFloat(item.met || item.methionine || 0);
+      return {
+        id: item.id || `preset-target-${idx}`,
+        name,
+        age,
+        category: cat,
+        pk,
+        em,
+        ca,
+        p,
+        lys,
+        met,
+        raw: item
+      };
+    });
+  }, [presetTargets]);
+
+  const [selectedPresetTargetId, setSelectedPresetTargetId] = useState<string>('');
+
+  // Otomatis aktifkan target preset jika tersedia
+  useEffect(() => {
+    if (normalizedPresetTargets.length > 0) {
+      setSelectedPresetTargetId(normalizedPresetTargets[0].id);
+      setTargetMode('preset');
+    }
+  }, [normalizedPresetTargets]);
 
   // Auto-detected Phase calculation according to CSV template
   const effectiveAgeDays = ageUnit === 'minggu' ? ageValue * 7 : ageValue;
@@ -201,6 +244,28 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
     const p = PHASE_PRESETS[key] ?? PHASE_PRESETS['broiler-grower'];
     setNutrientConstraints(buildConstraintsFromPreset(p));
   };
+
+  const applyPresetTargetToConstraints = (targetId: string) => {
+    const t = normalizedPresetTargets.find(item => item.id === targetId);
+    if (!t) return;
+    setNutrientConstraints(prev =>
+      prev.map(c => {
+        if (c.id === 'protein' && t.pk > 0) return { ...c, min: t.pk };
+        if (c.id === 'em' && t.em > 0) return { ...c, min: t.em };
+        if (c.id === 'calcium' && t.ca > 0) return { ...c, min: t.ca };
+        if (c.id === 'phosphorus' && t.p > 0) return { ...c, min: t.p };
+        if (c.id === 'lysine' && t.lys > 0) return { ...c, min: t.lys };
+        if (c.id === 'methionine' && t.met > 0) return { ...c, min: t.met };
+        return c;
+      })
+    );
+  };
+
+  useEffect(() => {
+    if (targetMode === 'preset' && selectedPresetTargetId) {
+      applyPresetTargetToConstraints(selectedPresetTargetId);
+    }
+  }, [targetMode, selectedPresetTargetId]);
 
   const handleCalculate = () => {
     setIsCalculating(true);
@@ -463,16 +528,35 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
           <div className="lg:col-span-7 flex flex-col gap-4">
             <div className="bg-white p-5 rounded-[20px] border border-[#e5e7eb] shadow-xs flex flex-col gap-4">
               {/* Header Target Kualitas Nutrisi & Toggle Standar SNI vs Custom */}
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="font-headline-sm text-[15px] font-bold text-[#121c2a]">
                   Target Kualitas Nutrisi
                 </span>
 
                 {/* Pill Toggle Standar SNI vs Custom */}
                 <div className="flex items-center bg-[#eff4ff] p-0.5 rounded-full border border-[#e6eeff]">
+                  {normalizedPresetTargets.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTargetMode('preset');
+                        if (selectedPresetTargetId) applyPresetTargetToConstraints(selectedPresetTargetId);
+                      }}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                        targetMode === 'preset'
+                          ? 'bg-[#006e2f] text-white shadow-2xs'
+                          : 'text-slate-500 hover:text-[#121c2a]'
+                      }`}
+                    >
+                      Target Preset
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setTargetMode('sni')}
+                    onClick={() => {
+                      setTargetMode('sni');
+                      resetToCurrentPhase();
+                    }}
                     className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
                       targetMode === 'sni'
                         ? 'bg-white text-[#006e2f] shadow-2xs'
@@ -494,6 +578,43 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
                   </button>
                 </div>
               </div>
+
+              {/* Selector Target dari Preset jika Mode Target Preset Aktif */}
+              {targetMode === 'preset' && normalizedPresetTargets.length > 0 && (
+                <div className="bg-[#7cf994]/20 p-3.5 rounded-[16px] border border-[#22c55e]/40 flex flex-col gap-2 animate-fadeIn">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[#006e2f] text-[18px]">verified</span>
+                      <span className="font-bold text-[12px] text-[#121c2a]">
+                        Pilihan Target Preset: <strong className="text-[#006e2f]">{presetName || 'Preset Terpilih'}</strong>
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-[#007230] font-bold">
+                      {normalizedPresetTargets.length} Spesifikasi Tersedia
+                    </span>
+                  </div>
+
+                  <div className="relative">
+                    <select
+                      value={selectedPresetTargetId}
+                      onChange={(e) => {
+                        setSelectedPresetTargetId(e.target.value);
+                        applyPresetTargetToConstraints(e.target.value);
+                      }}
+                      className="w-full px-3.5 py-2.5 pr-8 rounded-[12px] bg-white border border-[#22c55e]/50 text-[12px] font-bold text-[#121c2a] outline-none focus:ring-2 focus:ring-[#006e2f] cursor-pointer appearance-none shadow-2xs"
+                    >
+                      {normalizedPresetTargets.map(t => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} {t.age ? `(${t.age})` : ''} - PK: {t.pk}%, EM: {t.em} kkal, Ca: {t.ca}%, P: {t.p}%
+                        </option>
+                      ))}
+                    </select>
+                    <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[#006e2f] pointer-events-none text-[18px]">
+                      arrow_drop_down
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Acuan Rujukan Formulir Banner */}
               <div className="bg-[#eff4ff]/70 rounded-[14px] p-3 border border-[#e6eeff] flex items-center justify-between">

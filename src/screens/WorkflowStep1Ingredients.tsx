@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Ingredient, CategoryType } from '../types';
+import { getStoredMatrixPresets, MatrixPreset } from '../data/matrixPresets';
 
 interface WorkflowStep1Props {
   ingredients: Ingredient[];
@@ -11,6 +12,8 @@ interface WorkflowStep1Props {
   onNext: () => void;
   onBack: () => void;
   onGoHome?: () => void;
+  onSelectPreset?: (preset: MatrixPreset | null) => void;
+  activePresetId?: string | null;
 }
 
 const CATEGORY_BADGES: Record<string, string> = {
@@ -29,10 +32,54 @@ export const WorkflowStep1Ingredients: React.FC<WorkflowStep1Props> = ({
   onResetDefaults,
   onNext,
   onBack,
-  onGoHome
+  onGoHome,
+  onSelectPreset,
+  activePresetId
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<CategoryType>('semua');
+
+  // Stored Matrix Presets
+  const [storedPresets, setStoredPresets] = useState<MatrixPreset[]>(() => getStoredMatrixPresets());
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(activePresetId || '');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setStoredPresets(getStoredMatrixPresets());
+  }, []);
+
+  useEffect(() => {
+    if (activePresetId !== undefined) {
+      setSelectedPresetId(activePresetId || '');
+    }
+  }, [activePresetId]);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handlePresetChange = (presetId: string) => {
+    setSelectedPresetId(presetId);
+    if (!presetId) {
+      if (onSelectPreset) onSelectPreset(null);
+      showToast('Preset dinonaktifkan.');
+      return;
+    }
+
+    const preset = storedPresets.find(p => p.id === presetId);
+    if (preset && onSelectPreset) {
+      onSelectPreset(preset);
+      showToast(`✓ Preset "${preset.name}" diterapkan! Bahan baku & target nutrisi otomatis disinkronkan.`);
+    }
+  };
+
+  const handleResetPreset = () => {
+    setSelectedPresetId('');
+    if (onSelectPreset) onSelectPreset(null);
+    onResetDefaults();
+    showToast('Preset direset ke pengaturan default.');
+  };
 
   // Multi-drag selection state
   const [isDragging, setIsDragging] = useState(false);
@@ -147,86 +194,208 @@ export const WorkflowStep1Ingredients: React.FC<WorkflowStep1Props> = ({
       {/* Main Body */}
       <div className="flex-1 overflow-y-auto phone-scrollbar flex flex-col">
         <div className="max-w-6xl mx-auto w-full flex flex-col flex-1 px-4 sm:px-6 lg:px-8 py-4 gap-3.5">
-          {/* Quick Notice Banner & Helper Tips */}
-          <div className="w-full bg-[#eff4ff] p-3 rounded-[16px] border border-[#e6eeff] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[12px]">
-            <div className="flex items-center gap-2 text-[#3d4a3d] min-w-0">
-              <span className="material-symbols-outlined text-[20px] text-[#006e2f] shrink-0">touch_app</span>
-              <span>
-                <strong>Klik baris</strong> atau <strong>seret (drag)</strong> mouse melintasi beberapa baris untuk memilih cepat. Harga &amp; batasan dapat diedit langsung.
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-              <button
-                type="button"
-                onClick={handleToggleAllFiltered}
-                className="text-[12px] font-bold text-[#006e2f] hover:underline cursor-pointer"
-              >
-                {allFilteredSelected ? 'Batal Semua' : 'Pilih Semua'}
-              </button>
-              <span className="text-slate-300">|</span>
-              <button
-                type="button"
-                onClick={onResetDefaults}
-                className="text-[12px] font-bold text-slate-600 hover:text-[#006e2f] cursor-pointer"
-              >
-                Reset Default
-              </button>
-            </div>
-          </div>
 
-          {/* Search + Category Filter Cluster */}
-          <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
-            {/* Search Input */}
-            <div className="relative flex-1 max-w-md">
-              <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6d7b6c] text-[18px]">
-                search
-              </span>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari bahan (misal: Jagung, SBM, DCP)..."
-                className="w-full h-10 pl-10 pr-9 rounded-[12px] bg-white border border-[#e5e7eb] shadow-xs text-[#121c2a] placeholder:text-[#9aa599] text-[12px] focus:outline-none focus:border-[#22c55e] transition-all"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6d7b6c] hover:text-[#121c2a]"
-                >
-                  <span className="material-symbols-outlined text-[16px]">close</span>
-                </button>
-              )}
+          {/* Toast Notification */}
+          {toastMessage && (
+            <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#121c2a] text-white px-5 py-2.5 rounded-full text-[13px] font-bold shadow-xl border border-slate-700 animate-fadeIn flex items-center gap-2">
+              <span className="material-symbols-outlined text-[#7cf994] text-[18px]">info</span>
+              <span>{toastMessage}</span>
             </div>
+          )}
 
-            {/* Category Filter Chips */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-              {categories.map((cat) => {
-                const isActive = activeCategory === cat.key;
-                return (
-                  <button
-                    key={cat.key}
-                    type="button"
-                    onClick={() => setActiveCategory(cat.key)}
-                    className={`whitespace-nowrap px-3.5 py-1.5 rounded-full text-[12px] font-bold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer ${
-                      isActive
-                        ? 'bg-[#22c55e] text-white shadow-sm'
-                        : 'bg-white text-[#3d4a3d] border border-[#e5e7eb] hover:bg-[#eff4ff]'
-                    }`}
+          {/* ================= STATE 1: SEBELUM MEMILIH PRESET (TABEL BELUM MUNCUL) ================= */}
+          {!selectedPresetId ? (
+            <div className="w-full bg-white p-6 sm:p-10 rounded-[24px] border border-[#e5e7eb] shadow-sm flex flex-col items-center justify-center text-center my-auto max-w-2xl mx-auto py-10 animate-fadeIn">
+              <div className="w-16 h-16 rounded-[22px] bg-[#7cf994]/30 text-[#006e2f] flex items-center justify-center mb-4 border border-[#7cf994]/50 shadow-xs">
+                <span className="material-symbols-outlined text-[34px]">dataset</span>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-emerald-100 text-[#006e2f] text-[11px] font-bold uppercase tracking-wider mb-2">
+                Langkah Awal Formulasi
+              </span>
+              <h2 className="text-[20px] sm:text-[22px] font-extrabold text-[#121c2a] mb-2">
+                Pilih Preset Bahan Baku &amp; Target
+              </h2>
+              <p className="text-[13px] text-[#6d7b6c] max-w-lg leading-relaxed mb-6">
+                Untuk menjaga akurasi formulasi ransum, silakan pilih preset terlebih dahulu. Bahan baku dan pilihan target nutrisi akan otomatis dimuat sesuai dengan preset yang dipilih.
+              </p>
+
+              {/* Selector Dropdown Besar */}
+              <div className="w-full max-w-md flex flex-col gap-3">
+                <div className="relative w-full">
+                  <select
+                    value={selectedPresetId || ''}
+                    onChange={(e) => handlePresetChange(e.target.value)}
+                    className="w-full px-4 py-3.5 pr-10 rounded-[16px] bg-[#eff4ff] border-2 border-[#d9e3f6] hover:border-[#006e2f] text-[13px] font-bold text-[#121c2a] outline-none focus:ring-2 focus:ring-[#006e2f] cursor-pointer appearance-none transition-all shadow-xs"
                   >
-                    <span>{cat.label}</span>
-                    <span
-                      className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                        isActive ? 'bg-white/30 text-white' : 'bg-slate-100 text-slate-600'
-                      }`}
+                    <option value="">-- Klik untuk Memilih Preset Ransum --</option>
+                    {storedPresets.map(p => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} {p.customIngredients ? `(${p.customIngredients.length} bahan)` : '(Standar SNI Master)'}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="material-symbols-outlined absolute right-3.5 top-1/2 -translate-y-1/2 text-[#006e2f] pointer-events-none text-[22px]">
+                    arrow_drop_down
+                  </span>
+                </div>
+
+                {/* Kartu Pilihan Cepat Preset Terpopuler / Tersedia */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-2 text-left">
+                  {storedPresets.slice(0, 4).map(p => (
+                    <div
+                      key={p.id}
+                      onClick={() => handlePresetChange(p.id)}
+                      className="p-3.5 rounded-[16px] border-2 border-[#e6eeff] hover:border-[#006e2f] bg-[#f8f9ff] hover:bg-[#eff4ff] flex flex-col justify-between gap-1.5 transition-all cursor-pointer group shadow-2xs hover:shadow-xs"
                     >
-                      {cat.count}
-                    </span>
-                  </button>
-                );
-              })}
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[13px] text-[#121c2a] group-hover:text-[#006e2f] truncate">
+                          {p.name}
+                        </span>
+                        <span className="material-symbols-outlined text-[16px] text-slate-400 group-hover:text-[#006e2f] group-hover:translate-x-0.5 transition-transform">
+                          arrow_forward
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-[#006e2f] text-[9px] font-bold">
+                          {p.badge || (p.isCustom ? 'Preset Kustom' : 'Standar SNI')}
+                        </span>
+                        <span className="text-[10px] text-[#6d7b6c] truncate">
+                          {p.customIngredients ? `${p.customIngredients.length} bahan` : `${ingredients.length} bahan master`}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
-          </div>
+          ) : (
+            /* ================= STATE 2: SETELAH MEMILIH PRESET (TABEL MUNCUL) ================= */
+            <>
+              {/* Pilihan Preset Bahan Baku & Target Active Header */}
+              <div className="w-full bg-white p-3.5 sm:p-4 rounded-[20px] border border-[#e5e7eb] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-[14px] bg-[#7cf994]/30 text-[#006e2f] flex items-center justify-center shrink-0 border border-[#7cf994]/40">
+                    <span className="material-symbols-outlined text-[22px]">bookmarks</span>
+                  </div>
+                  <div className="min-w-0 flex flex-col">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-extrabold uppercase text-[#006e2f] tracking-wider">Preset Aktif</span>
+                      <span className="px-2 py-0.2 rounded-full bg-emerald-100 text-[#006e2f] text-[9px] font-bold">
+                        {storedPresets.find(p => p.id === selectedPresetId)?.badge || 'Terpilih'}
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-[14px] sm:text-[15px] text-[#121c2a] truncate">
+                      {storedPresets.find(p => p.id === selectedPresetId)?.name || 'Preset Ransum'}
+                    </h3>
+                    <p className="text-[11px] text-[#6d7b6c] truncate">
+                      Bahan baku &amp; target nutrisi telah disinkronkan dengan preset ini
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="relative">
+                    <select
+                      value={selectedPresetId || ''}
+                      onChange={(e) => handlePresetChange(e.target.value)}
+                      className="w-full sm:w-auto px-4 py-2.5 pr-9 rounded-[14px] bg-[#eff4ff] border border-[#d9e3f6] text-[12px] font-bold text-[#121c2a] outline-none focus:ring-2 focus:ring-[#006e2f] cursor-pointer appearance-none"
+                    >
+                      {storedPresets.map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} {p.customIngredients ? `(${p.customIngredients.length} bahan)` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none text-[18px]">
+                      unfold_more
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleResetPreset}
+                    title="Ganti atau batalkan preset"
+                    className="h-10 px-3 rounded-[14px] bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">restart_alt</span>
+                    <span className="hidden sm:inline">Ganti Preset</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Search + Category Filter Cluster */}
+              <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+                {/* Search Input */}
+                <div className="relative flex-1 max-w-md">
+                  <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6d7b6c] text-[18px]">
+                    search
+                  </span>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari bahan (misal: Jagung, SBM, DCP)..."
+                    className="w-full h-10 pl-10 pr-9 rounded-[12px] bg-white border border-[#e5e7eb] shadow-xs text-[#121c2a] placeholder:text-[#9aa599] text-[12px] focus:outline-none focus:border-[#22c55e] transition-all"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6d7b6c] hover:text-[#121c2a]"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">close</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2.5 justify-between sm:justify-end flex-wrap">
+                  {/* Category Filter Chips */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                    {categories.map((cat) => {
+                      const isActive = activeCategory === cat.key;
+                      return (
+                        <button
+                          key={cat.key}
+                          type="button"
+                          onClick={() => setActiveCategory(cat.key)}
+                          className={`whitespace-nowrap px-3.5 py-1.5 rounded-full text-[12px] font-bold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer ${
+                            isActive
+                              ? 'bg-[#22c55e] text-white shadow-sm'
+                              : 'bg-white text-[#3d4a3d] border border-[#e5e7eb] hover:bg-[#eff4ff]'
+                          }`}
+                        >
+                          <span>{cat.label}</span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                              isActive ? 'bg-white/30 text-white' : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {cat.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0 text-[12px]">
+                    <button
+                      type="button"
+                      onClick={handleToggleAllFiltered}
+                      className="font-bold text-[#006e2f] hover:underline cursor-pointer"
+                    >
+                      {allFilteredSelected ? 'Batal Semua' : 'Pilih Semua'}
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      type="button"
+                      onClick={onResetDefaults}
+                      className="font-bold text-slate-600 hover:text-[#006e2f] cursor-pointer"
+                    >
+                      Reset Default
+                    </button>
+                  </div>
+                </div>
+              </div>
 
           {/* Interactive Table with Row-Click & Drag-Select (Tahap 1) */}
           <div className="bg-white rounded-[20px] border border-[#e5e7eb] shadow-xs overflow-hidden flex flex-col select-none">
@@ -414,61 +583,63 @@ export const WorkflowStep1Ingredients: React.FC<WorkflowStep1Props> = ({
               </table>
             </div>
           </div>
+        </>
+      )}
+    </div>
+  </div>
+
+  {/* Pinned Bottom Bar (Always Fixed at Bottom) */}
+  <div className="shrink-0 w-full bg-white/95 backdrop-blur-md px-4 sm:px-6 lg:px-8 py-3.5 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] border-t border-[#e6eeff] z-30">
+    <div className="max-w-6xl mx-auto w-full flex items-center justify-between gap-4">
+      <div className="flex items-center gap-3 min-w-0">
+        {onGoHome && (
+          <button
+            type="button"
+            onClick={onGoHome}
+            className="h-12 sm:h-13 px-4 rounded-full bg-[#eff4ff] text-[#121c2a] text-[12px] sm:text-[13px] font-bold flex items-center gap-1.5 hover:bg-[#e6eeff] transition-all cursor-pointer"
+            title="Kembali ke Beranda"
+          >
+            <span className="material-symbols-outlined text-[20px]">home</span>
+            <span className="hidden sm:inline">Beranda</span>
+          </button>
+        )}
+
+        <div className="flex flex-col min-w-0">
+          <span className="text-[13px] sm:text-[14px] font-bold text-[#121c2a] truncate">
+            {selectedPresetId ? `${selectedCount} Bahan Terpilih` : 'Menunggu Pilihan Preset'}
+          </span>
+          <span className="text-[11px] text-[#6d7b6c] truncate">
+            {selectedPresetId ? 'Siap diperiksa matriks nutrisinya' : 'Silakan pilih preset ransum di atas'}
+          </span>
         </div>
       </div>
 
-      {/* Pinned Bottom Bar (Always Fixed at Bottom) */}
-      <div className="shrink-0 w-full bg-white/95 backdrop-blur-md px-4 sm:px-6 lg:px-8 py-3.5 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] border-t border-[#e6eeff] z-30">
-        <div className="max-w-6xl mx-auto w-full flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            {onGoHome && (
-              <button
-                type="button"
-                onClick={onGoHome}
-                className="h-12 sm:h-13 px-4 rounded-full bg-[#eff4ff] text-[#121c2a] text-[12px] sm:text-[13px] font-bold flex items-center gap-1.5 hover:bg-[#e6eeff] transition-all cursor-pointer"
-                title="Kembali ke Beranda"
-              >
-                <span className="material-symbols-outlined text-[20px]">home</span>
-                <span className="hidden sm:inline">Beranda</span>
-              </button>
-            )}
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={onBack}
+          className="h-12 sm:h-13 px-5 rounded-full bg-[#eff4ff] text-[#121c2a] text-[12px] sm:text-[13px] font-bold flex items-center gap-1.5 hover:bg-[#e6eeff] transition-all cursor-pointer"
+        >
+          <span className="material-symbols-outlined text-[19px]">arrow_back</span>
+          <span className="hidden sm:inline">Kembali</span>
+        </button>
 
-            <div className="flex flex-col min-w-0">
-              <span className="text-[13px] sm:text-[14px] font-bold text-[#121c2a] truncate">
-                {selectedCount} Bahan Terpilih
-              </span>
-              <span className="text-[11px] text-[#6d7b6c] truncate">
-                Siap diperiksa matriks nutrisinya
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onBack}
-              className="h-12 sm:h-13 px-5 rounded-full bg-[#eff4ff] text-[#121c2a] text-[12px] sm:text-[13px] font-bold flex items-center gap-1.5 hover:bg-[#e6eeff] transition-all cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[19px]">arrow_back</span>
-              <span className="hidden sm:inline">Kembali</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={selectedCount === 0}
-              onClick={onNext}
-              className={`h-12 sm:h-13 px-6 sm:px-8 rounded-full text-[13px] sm:text-[14px] font-extrabold flex items-center gap-2.5 shadow-md hover:shadow-lg transition-all cursor-pointer ${
-                selectedCount > 0
-                  ? 'bg-[#006e2f] hover:bg-[#005524] text-white active:scale-95'
-                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-              }`}
-            >
-              <span>Lanjut ke Matriks Nutrisi (2/3)</span>
-              <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          disabled={!selectedPresetId || selectedCount === 0}
+          onClick={onNext}
+          className={`h-12 sm:h-13 px-6 sm:px-8 rounded-full text-[13px] sm:text-[14px] font-extrabold flex items-center gap-2.5 shadow-md hover:shadow-lg transition-all cursor-pointer ${
+            selectedPresetId && selectedCount > 0
+              ? 'bg-[#006e2f] hover:bg-[#005524] text-white active:scale-95'
+              : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+          }`}
+        >
+          <span>{selectedPresetId ? 'Lanjut ke Matriks Nutrisi (2/3)' : 'Pilih Preset Terlebih Dahulu'}</span>
+          <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
+        </button>
       </div>
+    </div>
+  </div>
     </div>
   );
 };

@@ -42,6 +42,13 @@ export function useIngredients() {
   }, [error]);
 
   const addIngredient = useCallback(async (data: Omit<Ingredient, 'id'> & { id?: string }) => {
+    // Cegah duplikasi nama bahan baku di master database
+    const trimmedName = (data.name || '').trim().toLowerCase();
+    const existing = ingredients.find(i => (i.name || '').trim().toLowerCase() === trimmedName);
+    if (existing) {
+      return existing;
+    }
+
     if (error !== 'offline') {
       const created = await ingredientsApi.create(data);
       setIngredients(prev => [...prev, created]);
@@ -51,7 +58,7 @@ export function useIngredients() {
       setIngredients(prev => [...prev, newIng]);
       return newIng;
     }
-  }, [error]);
+  }, [ingredients, error]);
 
   const removeIngredient = useCallback(async (id: string) => {
     setIngredients(prev => prev.filter(i => i.id !== id));

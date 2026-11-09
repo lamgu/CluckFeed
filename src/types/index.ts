@@ -39,6 +39,8 @@ export interface Ingredient {
   inStockKg: number;
   tag1?: string;
   tag2?: string;
+  customValues?: Record<string, number>;
+  [key: string]: any;
 }
 
 export type LivestockType = 'broiler' | 'layer';

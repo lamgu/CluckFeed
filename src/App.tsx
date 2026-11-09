@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Header } from './components/Header';
 import { BottomNav, TabKey } from './components/BottomNav';
 import { DeviceFrame } from './components/DeviceFrame';
@@ -19,12 +19,16 @@ import { RiwayatScreen } from './screens/RiwayatScreen';
 import { AsistenAiScreen } from './screens/AsistenAiScreen';
 import { ProfilScreen } from './screens/ProfilScreen';
 import { MatrixBahanBakuScreen } from './screens/MatrixBahanBakuScreen';
+import { BahanBakuTargetScreen } from './screens/BahanBakuTargetScreen';
+import { TambahPresetBahanScreen } from './screens/TambahPresetBahanScreen';
+import { WorkflowStep2TargetMatching } from './screens/WorkflowStep2TargetMatching';
 import { StokGudangModal } from './screens/StokGudangModal';
 import { HardwareCalibrationModal } from './screens/HardwareCalibrationModal';
 import { HargaPasarModal } from './screens/HargaPasarModal';
 
 import { AppProvider, useApp } from './context/AppContext';
-import { PresetItem, HistoryFormulaItem } from './types';
+import { PresetItem, HistoryFormulaItem, Ingredient } from './types';
+import { saveMatrixPreset, MatrixPreset } from './data/matrixPresets';
 
 export type AppView =
   | 'tab'
@@ -33,7 +37,9 @@ export type AppView =
   | 'workflow-step3'
   | 'workflow-result'
   | 'dispense'
-  | 'presets';
+  | 'presets'
+  | 'tambah-preset-bahan'
+  | 'tambah-preset-target';
 
 // Helper to map pathname to view & tab
 function pathToViewTab(pathname: string): { view: AppView; tab: TabKey } {
@@ -44,9 +50,11 @@ function pathToViewTab(pathname: string): { view: AppView; tab: TabKey } {
   if (clean === '/formula/result') return { view: 'workflow-result', tab: 'beranda' };
   if (clean === '/dispense') return { view: 'dispense', tab: 'beranda' };
   if (clean === '/presets') return { view: 'presets', tab: 'beranda' };
+  if (clean === '/tambah-preset-bahan') return { view: 'tambah-preset-bahan', tab: 'matrix' };
+  if (clean === '/tambah-preset-target') return { view: 'tambah-preset-target', tab: 'matrix' };
   if (clean === '/riwayat') return { view: 'tab', tab: 'riwayat' };
   if (clean === '/asisten-ai') return { view: 'tab', tab: 'asisten-ai' };
-  if (clean === '/matrix') return { view: 'tab', tab: 'matrix' };
+  if (clean === '/matrix' || clean === '/bahan-baku-target' || clean === '/target') return { view: 'tab', tab: 'matrix' };
   if (clean === '/profil') return { view: 'tab', tab: 'profil' };
   return { view: 'tab', tab: 'beranda' };
 }
@@ -59,9 +67,11 @@ function viewTabToPath(view: AppView, tab: TabKey): string {
   if (view === 'workflow-result') return '/formula/result';
   if (view === 'dispense') return '/dispense';
   if (view === 'presets') return '/presets';
+  if (view === 'tambah-preset-bahan') return '/tambah-preset-bahan';
+  if (view === 'tambah-preset-target') return '/tambah-preset-target';
   if (tab === 'riwayat') return '/riwayat';
   if (tab === 'asisten-ai') return '/asisten-ai';
-  if (tab === 'matrix') return '/matrix';
+  if (tab === 'matrix') return '/bahan-baku-target';
   if (tab === 'profil') return '/profil';
   return '/';
 }
@@ -85,6 +95,7 @@ function AppContent() {
     toggleFormulationConstraint,
     updateFormulationIngredientConstraint,
     updateFormulationNutrient,
+    applyMatrixPreset,
     resetIngredientNutrientsToDefault,
     resetAllNutrientsToDefault,
     isIngredientCustom,
@@ -143,6 +154,115 @@ function AppContent() {
   const initialNav = pathToViewTab(window.location.pathname);
   const [activeTab, setActiveTab] = useState<TabKey>(initialNav.tab);
   const [currentView, setCurrentView] = useState<AppView>(initialNav.view);
+  const [customPresetIngredients, setCustomPresetIngredients] = useState<Ingredient[] | null>(null);
+  const [selectedPresetForWorkflow, setSelectedPresetForWorkflow] = useState<MatrixPreset | null>(null);
+
+  // Handler sinkronisasi preset pada tahap pembuatan formula
+  const handleSelectPresetInStep1 = useCallback((preset: MatrixPreset | null) => {
+    setSelectedPresetForWorkflow(preset);
+    if (!preset) {
+      setCustomPresetIngredients(null);
+      resetDefaults();
+      return;
+    }
+
+    // 1. Jika preset memiliki customIngredients (dari Preset Mandiri / Custom):
+    if (preset.customIngredients && preset.customIngredients.length > 0) {
+      const presetIngs = preset.customIngredients.map(ci => ({
+        ...ci,
+        selected: ci.selected !== undefined ? ci.selected : true
+      }));
+      setCustomPresetIngredients(presetIngs as Ingredient[]);
+    } else {
+      setCustomPresetIngredients(null);
+      // Default Preset: pastikan semua bahan aktif terpilih
+      formulationIngredients.forEach(ing => {
+        if (!ing.selected) {
+          toggleFormulationIngredient(ing.id);
+        }
+      });
+    }
+
+    if (preset.overrides && Object.keys(preset.overrides).length > 0) {
+      applyMatrixPreset(preset.overrides);
+    } else {
+      resetAllNutrientsToDefault();
+    }
+  }, [applyMatrixPreset, resetDefaults, resetAllNutrientsToDefault, formulationIngredients, toggleFormulationIngredient]);
+
+  // Bahan baku aktif untuk workflow formulasi: disesuaikan dengan preset yang dipilih (dan bebas duplikasi)
+  const activeWorkflowIngredients = useMemo(() => {
+    if (selectedPresetForWorkflow && selectedPresetForWorkflow.customIngredients && selectedPresetForWorkflow.customIngredients.length > 0) {
+      // Kembalikan persis bahan baku yang ada pada preset tersebut dengan deduplikasi nama ketat
+      const seenNames = new Set<string>();
+      return selectedPresetForWorkflow.customIngredients
+        .filter((ci: any) => {
+          const key = (ci.name || '').trim().toLowerCase();
+          if (!key || seenNames.has(key)) return false;
+          seenNames.add(key);
+          return true;
+        })
+        .map((ci: any, idx: number) => ({
+          ...ci,
+          id: ci.id || `preset-ing-${idx}`,
+          selected: ci.selected !== undefined ? ci.selected : true
+        })) as Ingredient[];
+    }
+    // Jika preset bawaan SNI / default, lakukan deduplikasi nama agar tidak ada duplikat
+    const seenNames = new Set<string>();
+    return formulationIngredients.filter(i => {
+      const key = (i.name || '').trim().toLowerCase();
+      if (seenNames.has(key)) return false;
+      seenNames.add(key);
+      return true;
+    });
+  }, [selectedPresetForWorkflow, formulationIngredients]);
+
+  // Handler update di Step 1 yang sinkron dengan preset kustom
+  const handleStep1ToggleIngredient = useCallback((id: string) => {
+    toggleFormulationIngredient(id);
+    if (selectedPresetForWorkflow?.customIngredients) {
+      setSelectedPresetForWorkflow(prev => {
+        if (!prev || !prev.customIngredients) return prev;
+        return {
+          ...prev,
+          customIngredients: prev.customIngredients.map(i =>
+            i.id === id ? { ...i, selected: !i.selected } : i
+          )
+        };
+      });
+    }
+  }, [toggleFormulationIngredient, selectedPresetForWorkflow]);
+
+  const handleStep1UpdatePrice = useCallback((id: string, price: number) => {
+    updateFormulationIngredientPrice(id, price);
+    if (selectedPresetForWorkflow?.customIngredients) {
+      setSelectedPresetForWorkflow(prev => {
+        if (!prev || !prev.customIngredients) return prev;
+        return {
+          ...prev,
+          customIngredients: prev.customIngredients.map(i =>
+            i.id === id ? { ...i, currentPrice: price } : i
+          )
+        };
+      });
+    }
+  }, [updateFormulationIngredientPrice, selectedPresetForWorkflow]);
+
+  const handleStep1UpdateConstraint = useCallback((id: string, min?: number, max?: number) => {
+    updateFormulationIngredientConstraint(id, min, max);
+    if (selectedPresetForWorkflow?.customIngredients) {
+      setSelectedPresetForWorkflow(prev => {
+        if (!prev || !prev.customIngredients) return prev;
+        return {
+          ...prev,
+          customIngredients: prev.customIngredients.map(i =>
+            i.id === id ? { ...i, minConstraint: min, maxConstraint: max, hasConstraint: true } : i
+          )
+        };
+      });
+    }
+  }, [updateFormulationIngredientConstraint, selectedPresetForWorkflow]);
 
   // Smooth scroll to top helper
   const scrollToTop = useCallback(() => {
@@ -150,8 +270,14 @@ function AppContent() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  // Central Navigation function with browser history and URL synchronization
-  const navigateTo = useCallback((newView: AppView, newTab?: TabKey) => {
+  // Dirty state tracking untuk Halaman Bahan Baku & Target
+  const [isBahanBakuDirty, setIsBahanBakuDirty] = useState(false);
+  const [showLeavePresetModal, setShowLeavePresetModal] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState<{ view: AppView; tab?: TabKey } | null>(null);
+  const savePresetHandlerRef = useRef<(() => void) | null>(null);
+
+  // Central Navigation execution with browser history and URL synchronization
+  const executeNavigation = useCallback((newView: AppView, newTab?: TabKey) => {
     const targetTab = newTab || (newView === 'tab' ? activeTab : activeTab);
     setCurrentView(newView);
     if (newTab) setActiveTab(newTab);
@@ -166,6 +292,30 @@ function AppContent() {
     } catch {}
     scrollToTop();
   }, [activeTab, scrollToTop]);
+
+  // Central Navigation function with Unsaved Changes Interceptor for Preset
+  const navigateTo = useCallback((newView: AppView, newTab?: TabKey) => {
+    if (currentView === 'tab' && activeTab === 'matrix' && isBahanBakuDirty) {
+      if (newView !== 'tab' || (newTab && newTab !== 'matrix')) {
+        setPendingNavigation({ view: newView, tab: newTab });
+        setShowLeavePresetModal(true);
+        return;
+      }
+    }
+    executeNavigation(newView, newTab);
+  }, [currentView, activeTab, isBahanBakuDirty, executeNavigation]);
+
+  // Browser BeforeUnload Listener jika ada perubahan belum tersimpan
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isBahanBakuDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isBahanBakuDirty]);
 
   // Handle Home Button from anywhere
   const handleGoHome = useCallback(() => {
@@ -283,10 +433,17 @@ function AppContent() {
           showBack: true,
           onBack: () => navigateTo('tab', 'beranda')
         };
+      case 'tambah-preset-bahan':
+        return {
+          title: 'Tambah Preset Bahan Baku',
+          subtitle: 'Tabel Interaktif & Bantuan AI Nutrisi',
+          showBack: true,
+          onBack: () => navigateTo('tab', 'matrix')
+        };
       default:
         if (activeTab === 'riwayat') return { title: 'Riwayat Formula', subtitle: 'Arsip Racikan Kandang' };
         if (activeTab === 'asisten-ai') return { title: 'Asisten AI', subtitle: 'Dokter Nutrisi Kandang' };
-        if (activeTab === 'matrix') return { title: 'Matrix Bahan Baku', subtitle: 'Nutrisi Lab & Harga Master' };
+        if (activeTab === 'matrix') return { title: 'Bahan Baku & Target', subtitle: 'Matriks 23 Parameter & Target Spesifikasi SNI' };
         if (activeTab === 'profil') return { title: 'Profil & Pengaturan', subtitle: farmConfig.farm_name };
         return { title: undefined, subtitle: 'Beranda' };
     }
@@ -311,54 +468,68 @@ function AppContent() {
   return (
     <DeviceFrame>
       <div className="w-full h-screen bg-[#f8f9ff] flex flex-col overflow-hidden relative">
-        {/* Main Header with Universal Home Button & Dynamic Back */}
-        <Header
-          title={headerProps.title}
-          subtitle={headerProps.subtitle}
-          showBack={headerProps.showBack}
-          onBack={headerProps.onBack}
-          onHomeClick={currentView.startsWith('workflow-') ? handleGoHome : undefined}
-          onNotificationClick={() => setShowNotificationModal(true)}
-          onProfileClick={() => navigateTo('tab', 'profil')}
-          activeTab={activeTab}
-          onTabChange={(tab) => navigateTo('tab', tab)}
-          showNavTabs={!currentView.startsWith('workflow-')}
-        />
+        {/* Main Header with Universal Home Button & Dynamic Back (Disembunyikan di Tambah Preset Bahan & Target) */}
+        {currentView !== 'tambah-preset-bahan' && currentView !== 'tambah-preset-target' && (
+          <Header
+            title={headerProps.title}
+            subtitle={headerProps.subtitle}
+            showBack={headerProps.showBack}
+            onBack={headerProps.onBack}
+            onHomeClick={['workflow-step1', 'workflow-step2', 'workflow-step3'].includes(currentView) ? handleGoHome : undefined}
+            onNotificationClick={() => setShowNotificationModal(true)}
+            onProfileClick={() => navigateTo('tab', 'profil')}
+            activeTab={activeTab}
+            onTabChange={(tab) => navigateTo('tab', tab)}
+            showNavTabs={currentView === 'tab'}
+          />
+        )}
 
         {/* Main Content Area */}
         <main className="flex-1 w-full overflow-hidden flex flex-col min-h-0 relative">
           {/* Workflow Step 1: Pemilihan Bahan Baku & Batas Inklusi (Tabel Interaktif) */}
           {currentView === 'workflow-step1' && (
             <WorkflowStep1Ingredients
-              ingredients={formulationIngredients}
-              onToggleIngredient={toggleFormulationIngredient}
+              ingredients={activeWorkflowIngredients}
+              onToggleIngredient={handleStep1ToggleIngredient}
               onSelectAll={selectAllFormulationIngredients}
-              onUpdatePrice={updateFormulationIngredientPrice}
-              onUpdateConstraint={updateFormulationIngredientConstraint}
-              onResetDefaults={resetDefaults}
+              onUpdatePrice={handleStep1UpdatePrice}
+              onUpdateConstraint={handleStep1UpdateConstraint}
+              onResetDefaults={() => {
+                setSelectedPresetForWorkflow(null);
+                setCustomPresetIngredients(null);
+                resetDefaults();
+              }}
+              onSelectPreset={handleSelectPresetInStep1}
+              activePresetId={selectedPresetForWorkflow?.id}
               onNext={() => navigateTo('workflow-step2')}
               onBack={() => navigateTo('tab', 'beranda')}
               onGoHome={handleGoHome}
             />
           )}
 
-          {/* Workflow Step 2: Pemeriksaan & Penyesuaian Matriks Nutrisi (Tabel Matriks Nutrisi 22 Parameter) */}
+          {/* Workflow Step 2: Pemeriksaan & Penyesuaian Matriks Nutrisi (Formulasi Ransum) */}
           {currentView === 'workflow-step2' && (
             <WorkflowStep2Nutrients
-              ingredients={formulationIngredients}
+              ingredients={activeWorkflowIngredients}
               masterIngredients={ingredients}
               customOverrides={customNutrientOverrides}
               onUpdateNutrient={updateFormulationNutrient}
+              onApplyPreset={applyMatrixPreset}
               onResetIngredient={resetIngredientNutrientsToDefault}
               onResetAll={resetAllNutrientsToDefault}
               isCustom={isIngredientCustom}
               onNext={() => navigateTo('workflow-step3')}
               onBack={() => navigateTo('workflow-step1')}
               onGoHome={handleGoHome}
+              onSaveAsPreset={async (pName, newPreset) => {
+                if (newPreset) {
+                  setSelectedPresetForWorkflow(newPreset);
+                }
+              }}
             />
           )}
 
-          {/* Workflow Step 3: Pengaturan Target Nutrisi (8 Nutrisi Utama + 14 Nutrisi Tambahan) */}
+          {/* Workflow Step 3: Pengaturan Target Nutrisi */}
           {currentView === 'workflow-step3' && (
             <WorkflowStep3Targets
               livestock={livestock}
@@ -369,6 +540,8 @@ function AppContent() {
               setAgeUnit={setAgeUnit}
               batchKg={batchKg}
               setBatchKg={setBatchKg}
+              presetTargets={selectedPresetForWorkflow?.targetSpecs || selectedPresetForWorkflow?.targetRows}
+              presetName={selectedPresetForWorkflow?.name}
               onCalculate={(customNutrients, customConstraints) => {
                 handleCalculate(customNutrients, customConstraints);
                 navigateTo('workflow-result');
@@ -384,17 +557,23 @@ function AppContent() {
               <FormulaResultScreen
                 data={currentResult}
                 onModify={() => navigateTo('workflow-step3')}
+                onGoHome={handleGoHome}
                 onSendToDispense={() => navigateTo('dispense')}
                 onAskAI={() => navigateTo('tab', 'asisten-ai')}
                 onForceSave={() => navigateTo('dispense')}
                 onOpenMarketPriceModal={() => setShowMarketPriceModal(true)}
-                onSaveFormula={(formula) => {
-                  const timeStr = 'Hari ini, ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+                onSaveFormula={(formula, meta) => {
+                  const title = meta?.formulaName || formula.batchName;
+                  const timeStr = meta?.dateRangeStr || ('Hari ini, ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB');
+                  const kandangInfo = meta?.kandang ? ` • ${meta.kandang}` : '';
+                  const icon = meta?.icon || (formula.livestock === 'broiler' ? 'grain' : 'egg');
                   const pills = formula.ingredients.slice(0, 4).map(i => `${i.name.split(' ')[0]} ${Number(i.percentage.toFixed(1))}%`);
+
+                  // Simpan ke Riwayat
                   addHistory({
                     id: formula.id || `cf-${Date.now()}`,
-                    title: formula.batchName,
-                    batchInfo: `${formula.batchNumber} • ${formula.livestock === 'broiler' ? 'Broiler' : 'Layer'} (${formula.totalBatchKg} kg)`,
+                    title,
+                    batchInfo: `${formula.batchNumber}${kandangInfo} (${formula.totalBatchKg} kg)`,
                     timeStr,
                     status: formula.isFeasible ? 'layak' : 'koreksi',
                     statusLabel: formula.isFeasible ? 'Layak SNI' : 'Perlu Koreksi',
@@ -402,8 +581,23 @@ function AppContent() {
                     totalWeight: formula.totalBatchKg,
                     costPerKg: formula.costPerKg,
                     totalCost: formula.totalCost,
-                    icon: formula.livestock === 'broiler' ? 'grain' : 'egg',
+                    icon,
                     category: formula.isFeasible ? 'layak' : 'koreksi',
+                  }).catch(console.error);
+
+                  // Simpan juga ke Preset
+                  addPreset({
+                    title,
+                    phase: meta?.kandang || 'Ransum Mandiri',
+                    category: formula.livestock === 'broiler' ? 'broiler' : 'layer',
+                    standardBadge: formula.isFeasible ? 'Standar SNI' : 'Formula Mandiri',
+                    pk: `${Number((formula.nutrientResults?.find(n => n.id === 'pk')?.calculated || 20).toFixed(1))}%`,
+                    em: `${Math.round(formula.nutrientResults?.find(n => n.id === 'em')?.calculated || 2950)} kkal`,
+                    ca: `${Number((formula.nutrientResults?.find(n => n.id === 'ca')?.calculated || 0.9).toFixed(2))}%`,
+                    note: `Disimpan untuk ${meta?.kandang || 'Kandang'} (${timeStr})`,
+                    icon,
+                    isCustom: true,
+                    isFavorite: true
                   }).catch(console.error);
                 }}
               />
@@ -446,6 +640,63 @@ function AppContent() {
             />
           )}
 
+          {/* Halaman Baru: Tambah Preset & Bahan Baku Baru (Tabel Interaktif + AI) */}
+          {currentView === 'tambah-preset-bahan' && (
+            <TambahPresetBahanScreen
+              onBack={() => navigateTo('tab', 'matrix')}
+              onGoToStep2={(customIngredients: Ingredient[]) => {
+                if (customIngredients && customIngredients.length > 0) {
+                  setCustomPresetIngredients(customIngredients as Ingredient[]);
+                }
+                navigateTo('tambah-preset-target');
+              }}
+              onSaveSuccess={() => {
+                navigateTo('tab', 'matrix');
+              }}
+              onAddIngredientToMaster={addIngredient}
+            />
+          )}
+
+          {/* Halaman Baru: Tambah Preset Tahap 2 (Pemenuhan Target Nutrisi Preset) */}
+          {currentView === 'tambah-preset-target' && (
+            <WorkflowStep2TargetMatching
+              ingredients={customPresetIngredients && customPresetIngredients.length > 0 ? customPresetIngredients : formulationIngredients}
+              masterIngredients={ingredients}
+              presetTargets={selectedPresetForWorkflow?.targetRows || selectedPresetForWorkflow?.targetSpecs}
+              activePresetName={selectedPresetForWorkflow?.name}
+              livestock={livestock}
+              setLivestock={setLivestock}
+              ageValue={ageValue}
+              setAgeValue={setAgeValue}
+              ageUnit={ageUnit}
+              setAgeUnit={setAgeUnit}
+              batchKg={batchKg}
+              setBatchKg={setBatchKg}
+              onAddIngredient={async (ing) => {
+                const res = await addIngredient(ing);
+                if (customPresetIngredients) {
+                  setCustomPresetIngredients(prev => [...(prev || []), ing as Ingredient]);
+                }
+                return res;
+              }}
+              onSavePresetTarget={(preset) => {
+                addPreset(preset);
+                navigateTo('tab', 'matrix');
+              }}
+              onSaveSuccess={() => {
+                navigateTo('tab', 'matrix');
+              }}
+              onProceedToFormulation={(customNutrients, customConstraints) => {
+                handleCalculate(customNutrients, customConstraints);
+                navigateTo('workflow-result');
+              }}
+              onBack={() => {
+                navigateTo('tambah-preset-bahan');
+              }}
+              onGoHome={handleGoHome}
+            />
+          )}
+
           {/* Tab Views */}
           {currentView === 'tab' && (
             <div className="flex-1 w-full min-h-0 flex flex-col overflow-hidden">
@@ -464,7 +715,7 @@ function AppContent() {
                   onOpenIngredients={() => navigateTo('workflow-step1')}
                   onOpenPrices={() => setShowMarketPriceModal(true)}
                   onOpenMarketPriceModal={() => setShowMarketPriceModal(true)}
-                  onOpenTargets={() => navigateTo('presets')}
+                  onOpenTargets={() => navigateTo('tab', 'matrix')}
                   onOpenDispense={() => navigateTo('dispense')}
                   onOpenStock={() => setShowStockModal(true)}
                   onOpenHistory={() => navigateTo('tab', 'riwayat')}
@@ -492,11 +743,15 @@ function AppContent() {
               )}
 
               {activeTab === 'matrix' && (
-                <MatrixBahanBakuScreen
+                <BahanBakuTargetScreen
                   ingredients={ingredients}
                   onUpdateIngredient={updateIngredient}
                   onAddIngredient={addIngredient}
                   onRemoveIngredient={removeIngredient}
+                  onNavigateToTambahPreset={() => navigateTo('tambah-preset-bahan')}
+                  onSelectTargetPreset={onSelectPresetAndNavigate}
+                  onDirtyStateChange={setIsBahanBakuDirty}
+                  onRegisterSaveHandler={(fn) => { savePresetHandlerRef.current = fn; }}
                 />
               )}
 
@@ -544,6 +799,66 @@ function AppContent() {
             onSave={updateMarketPrices}
             onClose={() => setShowMarketPriceModal(false)}
           />
+        )}
+
+        {/* Modal Alerting Konfirmasi Simpan Saat Meninggalkan Halaman Bahan Baku & Target */}
+        {showLeavePresetModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4 animate-fadeIn">
+            <div className="bg-white rounded-[26px] max-w-md w-full p-6 shadow-2xl border border-slate-100 flex flex-col gap-4 text-center">
+              <div className="w-14 h-14 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+                <span className="material-symbols-outlined text-[32px]">warning</span>
+              </div>
+              <div>
+                <h3 className="font-extrabold text-[17px] text-[#121c2a]">Simpan Perubahan di Preset Ini?</h3>
+                <p className="text-[12px] text-[#6d7b6c] mt-1.5 leading-relaxed">
+                  Terdapat perubahan pada matriks bahan baku atau target yang belum disimpan. Apakah Anda ingin menyimpannya sekarang sebelum meninggalkan halaman?
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    savePresetHandlerRef.current?.();
+                    setIsBahanBakuDirty(false);
+                    setShowLeavePresetModal(false);
+                    if (pendingNavigation) {
+                      executeNavigation(pendingNavigation.view, pendingNavigation.tab);
+                      setPendingNavigation(null);
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 rounded-full bg-[#006e2f] hover:bg-[#005524] text-white font-bold text-[13px] flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-all active:scale-95"
+                >
+                  <span className="material-symbols-outlined text-[17px]">save</span>
+                  <span>Simpan Perubahan &amp; Keluar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsBahanBakuDirty(false);
+                    setShowLeavePresetModal(false);
+                    if (pendingNavigation) {
+                      executeNavigation(pendingNavigation.view, pendingNavigation.tab);
+                      setPendingNavigation(null);
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[13px] flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                >
+                  <span className="material-symbols-outlined text-[17px]">delete_sweep</span>
+                  <span>Buang Perubahan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLeavePresetModal(false);
+                    setPendingNavigation(null);
+                  }}
+                  className="w-full py-2 px-4 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[12px] cursor-pointer transition-all"
+                >
+                  Batal
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </DeviceFrame>

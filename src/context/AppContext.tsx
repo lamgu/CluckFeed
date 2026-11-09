@@ -64,6 +64,7 @@ interface AppContextType {
   toggleFormulationConstraint: (id: string) => void;
   updateFormulationIngredientConstraint: (id: string, min?: number, max?: number) => void;
   updateFormulationNutrient: (ingredientId: string, field: keyof Ingredient, value: number) => void;
+  applyMatrixPreset: (overrides: Record<string, Record<string, number>>) => void;
   resetIngredientNutrientsToDefault: (ingredientId: string) => void;
   resetAllNutrientsToDefault: () => void;
   isIngredientCustom: (ingredientId: string) => boolean;
@@ -239,6 +240,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Tahap 2: Reset all ingredients to Default
   const resetAllNutrientsToDefault = useCallback(() => {
     setCustomNutrientOverrides({});
+  }, []);
+
+  // Tahap 2: Apply Matrix Preset in bulk
+  const applyMatrixPreset = useCallback((overrides: Record<string, Record<string, number>>) => {
+    setCustomNutrientOverrides(overrides);
   }, []);
 
   // Tahap 2: Check whether ingredient is Custom or Default
@@ -488,6 +494,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         toggleFormulationConstraint,
         updateFormulationIngredientConstraint,
         updateFormulationNutrient,
+        applyMatrixPreset,
         resetIngredientNutrientsToDefault,
         resetAllNutrientsToDefault,
         isIngredientCustom,

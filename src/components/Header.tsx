@@ -1,5 +1,6 @@
 import React from 'react';
 import { TabKey } from './BottomNav';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 interface HeaderProps {
   title?: string;
@@ -29,12 +30,12 @@ export const Header: React.FC<HeaderProps> = ({
   onTabChange,
   showNavTabs = false
 }) => {
+  const { isOnline } = useOnlineStatus();
   const desktopTabs: { key: TabKey; label: string; icon: string }[] = [
     { key: 'beranda', label: 'Beranda', icon: 'home' },
     { key: 'riwayat', label: 'Riwayat', icon: 'history' },
-    { key: 'asisten-ai', label: 'Asisten AI', icon: 'smart_toy' },
-    { key: 'matrix', label: 'Matrix', icon: 'table_chart' },
-    { key: 'profil', label: 'Profil', icon: 'account_circle' }
+    { key: 'matrix', label: 'Bahan Baku & Target', icon: 'tune' },
+    { key: 'asisten-ai', label: 'Asisten AI', icon: 'psychology' }
   ];
 
   return (
@@ -103,6 +104,11 @@ export const Header: React.FC<HeaderProps> = ({
                     {tab.icon}
                   </span>
                   <span>{tab.label}</span>
+                  {tab.key === 'asisten-ai' && !isOnline && (
+                    <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800" title="offline tidak dapat menggunakan fitur AI">
+                      Offline
+                    </span>
+                  )}
                 </button>
               );
             })}

@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { HistoryFormulaItem, PresetItem } from '../types';
 import type { FarmConfig, KandangItem, SensorData, FeedScheduleItem } from '../api/farm';
 import { INITIAL_PRESETS } from '../data/mockData';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 interface BerandaScreenProps {
   farmConfig?: FarmConfig;
@@ -46,6 +47,14 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
   onOpenAssistant,
   onViewLastFormula
 }) => {
+  const { isOnline } = useOnlineStatus();
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
   const lastFormula: HistoryFormulaItem | null = history && history.length > 0 ? history[0] : null;
   const presetsList = presets && presets.length > 0 ? presets : INITIAL_PRESETS;
 
@@ -68,22 +77,30 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
   const farmName = farmConfig?.farm_name || 'Peternakan Berkah Sejahtera';
   const iotStatus = farmConfig?.iot_status || 'terhubung';
 
-  // Formula yang sudah di-save pengguna (hanya nama dan tanggal kecil, tanpa angka ribet)
+  // Formula yang sudah di-save pengguna (Nama, Kandang, Icon, & Periode Tanggal)
   const savedFormulasList = React.useMemo(() => {
     if (history && history.length > 0) {
-      return history.map(h => ({
-        id: h.id,
-        title: h.title,
-        date: h.timeStr || 'Tersimpan',
-        icon: h.icon || 'grain',
-        action: () => onViewLastFormula ? onViewLastFormula(h) : (onRepeatFormula ? onRepeatFormula(h) : undefined)
-      }));
+      return history.slice(0, 6).map(h => {
+        const kandangMatch = h.batchInfo.match(/Kandang\s+[A-Za-z0-9]+/i);
+        const kandangStr = kandangMatch ? kandangMatch[0] : (h.batchInfo.includes('Kandang') ? h.batchInfo.split('(')[0].trim() : 'Kandang A');
+        const dateStr = h.timeStr || '7 Nov - 14 Nov 2026';
+
+        return {
+          id: h.id,
+          title: h.title || 'Formula Pakan Mandiri',
+          kandang: kandangStr,
+          date: dateStr,
+          icon: h.icon || (h.title?.toLowerCase().includes('layer') ? 'egg' : 'pets'),
+          action: () => onViewLastFormula ? onViewLastFormula(h) : (onRepeatFormula ? onRepeatFormula(h) : undefined)
+        };
+      });
     }
     return presetsList.slice(0, 4).map((p, idx) => ({
       id: p.id,
       title: p.title,
-      date: `Disimpan ${7 - idx} Nov 2026`,
-      icon: p.icon || 'grain',
+      kandang: p.phase?.includes('Kandang') ? p.phase : `Kandang ${String.fromCharCode(65 + (idx % 3))}`,
+      date: `7 Nov - 14 Nov 2026`,
+      icon: p.icon || (p.category === 'layer' ? 'egg' : 'pets'),
       action: () => onSelectPreset ? onSelectPreset(p) : onOpenTargets()
     }));
   }, [history, presetsList, onViewLastFormula, onRepeatFormula, onSelectPreset, onOpenTargets]);
@@ -192,15 +209,18 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
                 <span className="font-label-md text-[12px] text-[#121c2a] font-semibold truncate w-full">Harga Pasar</span>
               </button>
 
-              {/* 2. Target */}
+              {/* 2. Bahan Baku & Target (Menggabungkan Matrix & Target) */}
               <button
                 onClick={onOpenTargets}
                 className="flex flex-col items-center gap-1.5 text-center group active:scale-95 transition-transform"
+                title="Bahan Baku & Target Spesifikasi Pakan"
               >
                 <div className="w-14 h-14 rounded-[20px] bg-[#7cf994]/30 flex items-center justify-center text-[#006e2f] group-hover:bg-[#7cf994]/50 group-hover:scale-105 transition-all shadow-xs border border-[#7cf994]/40">
-                  <span className="material-symbols-outlined text-[28px]">adjust</span>
+                  <span className="material-symbols-outlined text-[28px]">tune</span>
                 </div>
-                <span className="font-label-md text-[12px] text-[#121c2a] font-semibold truncate w-full">Target</span>
+                <span className="font-label-md text-[11px] sm:text-[12px] text-[#121c2a] font-semibold truncate w-full" title="Bahan Baku & Target">
+                  Bahan Baku &amp; Target
+                </span>
               </button>
 
               {/* 3. Formula */}
@@ -249,18 +269,33 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
 
               {/* 7. Asisten AI */}
               <button
-                onClick={onOpenAssistant}
+                onClick={() => {
+                  if (!isOnline) {
+                    showToast('offline tidak dapat menggunakan fitur AI');
+                  }
+                  onOpenAssistant();
+                }}
                 className="flex flex-col items-center gap-1.5 text-center group active:scale-95 transition-transform"
+                title={isOnline ? 'Buka Asisten AI Nutrisi' : 'offline tidak dapat menggunakan fitur AI'}
               >
-                <div className="relative w-14 h-14 rounded-[20px] bg-[#7cf994]/30 flex items-center justify-center text-[#006e2f] group-hover:bg-[#7cf994]/50 group-hover:scale-105 transition-all shadow-xs border border-[#7cf994]/40">
+                <div className={`relative w-14 h-14 rounded-[20px] flex items-center justify-center transition-all shadow-xs border ${
+                  !isOnline
+                    ? 'bg-amber-50 text-amber-800 border-amber-300'
+                    : 'bg-[#7cf994]/30 text-[#006e2f] group-hover:bg-[#7cf994]/50 group-hover:scale-105 border-[#7cf994]/40'
+                }`}>
                   <span className="material-symbols-outlined text-[28px]" style={{ fontVariationSettings: "'FILL' 1" }}>
                     psychology
                   </span>
                   <span className="absolute top-1.5 right-1.5 flex h-3 w-3">
-                    <span className="relative inline-flex rounded-full h-3 w-3 bg-[#ef9900]"></span>
+                    <span className={`relative inline-flex rounded-full h-3 w-3 ${!isOnline ? 'bg-amber-500' : 'bg-[#ef9900]'}`}></span>
                   </span>
                 </div>
-                <span className="font-label-md text-[12px] text-[#121c2a] font-semibold truncate w-full">Asisten AI</span>
+                <div className="flex flex-col items-center">
+                  <span className="font-label-md text-[12px] text-[#121c2a] font-semibold truncate w-full">Asisten AI</span>
+                  {!isOnline && (
+                    <span className="text-[9px] font-bold text-amber-700 bg-amber-100 px-1.5 rounded-full mt-0.5">Offline</span>
+                  )}
+                </div>
               </button>
             </div>
           </section>
@@ -491,28 +526,40 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+            <div className="flex flex-col gap-2.5">
               {savedFormulasList.map((formula) => (
                 <div
                   key={formula.id}
                   onClick={formula.action}
-                  className="rounded-[18px] bg-white p-3 sm:p-3.5 flex items-center justify-between gap-2.5 shadow-xs border border-[#e5e7eb] hover:border-[#22c55e] hover:shadow-sm transition-all cursor-pointer group"
+                  className="rounded-[18px] bg-white p-3.5 flex items-center justify-between gap-3 shadow-xs border border-[#e5e7eb] hover:border-[#22c55e] hover:shadow-sm transition-all cursor-pointer group"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div className="w-9 h-9 rounded-[12px] bg-[#7cf994]/30 text-[#006e2f] flex items-center justify-center shrink-0 group-hover:bg-[#006e2f] group-hover:text-white transition-colors">
-                      <span className="material-symbols-outlined text-[20px]">{formula.icon}</span>
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    {/* Icon */}
+                    <div className="w-10 h-10 rounded-[14px] bg-[#7cf994]/25 text-[#006e2f] flex items-center justify-center shrink-0 group-hover:bg-[#006e2f] group-hover:text-white transition-colors border border-[#7cf994]/30 shadow-2xs">
+                      <span className="material-symbols-outlined text-[22px]">{formula.icon}</span>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <h4 className="text-[13px] font-bold text-[#121c2a] truncate group-hover:text-[#006e2f] transition-colors leading-snug" title={formula.title}>
+
+                    {/* Meta: Nama Formula, Kandang, & Tanggal */}
+                    <div className="min-w-0 flex-1 flex flex-col gap-1">
+                      <h4 className="text-[13px] font-bold text-[#121c2a] truncate group-hover:text-[#006e2f] transition-colors leading-tight" title={formula.title}>
                         {formula.title}
                       </h4>
-                      <p className="text-[10px] text-[#6d7b6c] truncate leading-tight mt-0.5">
-                        {formula.date}
-                      </p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {formula.kandang && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#eff4ff] text-[#006e2f] font-bold text-[10px] border border-[#e6eeff] shrink-0">
+                            <span className="material-symbols-outlined text-[12px]">roofing</span>
+                            <span>{formula.kandang}</span>
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[#6d7b6c] whitespace-nowrap">
+                          <span className="material-symbols-outlined text-[13px] text-[#6d7b6c]">calendar_today</span>
+                          <span>{formula.date}</span>
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  <span className="material-symbols-outlined text-slate-300 group-hover:text-[#006e2f] group-hover:translate-x-0.5 transition-all text-[18px] shrink-0">
+                  <span className="material-symbols-outlined text-slate-300 group-hover:text-[#006e2f] group-hover:translate-x-1 transition-all text-[20px] shrink-0">
                     chevron_right
                   </span>
                 </div>
@@ -577,6 +624,14 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
           </p>
         </div>
       </div>
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-[#121c2a] text-white text-[13px] font-semibold px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 border border-slate-700 animate-fade-in pointer-events-none">
+          <span className="material-symbols-outlined text-amber-400 text-[18px]">wifi_off</span>
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 };

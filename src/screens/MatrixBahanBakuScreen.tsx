@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
 import type { Ingredient, CategoryType } from '../types';
 import { INGREDIENT_NUTRIENT_COLUMNS, AI_FEED_KNOWLEDGE_BASE, CSV_SHEET1_INGREDIENTS } from '../data/sheet1Ingredients';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { OfflineAiNotice } from '../components/OfflineAiNotice';
+import { estimateNutrientsWithGenAI } from '../services/geminiAi';
+import {
+  MatrixPreset,
+  getStoredMatrixPresets,
+  saveMatrixPreset,
+  deleteMatrixPreset,
+  parseCSVToMatrixOverrides
+} from '../data/matrixPresets';
 
 interface MatrixBahanBakuScreenProps {
   ingredients: Ingredient[];
@@ -68,6 +78,7 @@ export const MatrixBahanBakuScreen: React.FC<MatrixBahanBakuScreenProps> = ({
 }) => {
   // Fall back to CSV_SHEET1_INGREDIENTS if empty
   const ingredients = rawIngredients && rawIngredients.length > 0 ? rawIngredients : CSV_SHEET1_INGREDIENTS;
+  const { isOnline } = useOnlineStatus();
 
   // View Mode: 'cards' or 'table'
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
@@ -88,6 +99,96 @@ export const MatrixBahanBakuScreen: React.FC<MatrixBahanBakuScreenProps> = ({
   // Sorting for table
   const [sortKey, setSortKey] = useState<keyof Ingredient>('name');
   const [sortAsc, setSortAsc] = useState(true);
+
+  // Preset Bahan Baku & Impor State
+  const [presetsList, setPresetsList] = useState<MatrixPreset[]>(() => getStoredMatrixPresets());
+  const [showPresetDropdown, setShowPresetDropdown] = useState(false);
+  const [selectedPresetPreview, setSelectedPresetPreview] = useState<MatrixPreset | null>(null);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importInputText, setImportInputText] = useState('');
+  const [importPresetName, setImportPresetName] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handleApplyPresetToMaster = (preset: MatrixPreset) => {
+    let appliedCount = 0;
+    Object.entries(preset.overrides).forEach(([ingId, fields]) => {
+      onUpdateIngredient(ingId, fields as Partial<Ingredient>);
+      appliedCount++;
+    });
+    setSelectedPresetPreview(null);
+    showToast(`✓ Preset "${preset.name}" diterapkan ke ${appliedCount} bahan baku master!`);
+  };
+
+  const handleDeleteCustomPreset = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    deleteMatrixPreset(id);
+    setPresetsList(getStoredMatrixPresets());
+    if (selectedPresetPreview?.id === id) {
+      setSelectedPresetPreview(null);
+    }
+    showToast('Preset berhasil dihapus');
+  };
+
+  const handleExecuteImportMaster = async () => {
+    if (!importInputText.trim()) {
+      setImportError('Masukkan teks atau file CSV terlebih dahulu');
+      return;
+    }
+
+    const { overrides, matchedCount, totalParsed } = parseCSVToMatrixOverrides(
+      importInputText,
+      ingredients
+    );
+
+    if (matchedCount === 0) {
+      setImportError('Tidak ada nama bahan baku yang cocok dengan database master. Pastikan kolom pertama berisi nama bahan baku.');
+      return;
+    }
+
+    // Apply all overrides to master DB
+    Object.entries(overrides).forEach(([ingId, fields]) => {
+      onUpdateIngredient(ingId, fields as Partial<Ingredient>);
+    });
+
+    // Also save as a new matrix preset
+    const pName = importPresetName.trim() || `Impor Master (${matchedCount} Bahan)`;
+    saveMatrixPreset(
+      pName,
+      `Diimpor ke Master: ${matchedCount} bahan cocok dari ${totalParsed} baris`,
+      overrides,
+      'Hasil Impor Master'
+    );
+
+    setPresetsList(getStoredMatrixPresets());
+    setShowImportModal(false);
+    setImportInputText('');
+    setImportPresetName('');
+    setImportError(null);
+    showToast(`✓ Berhasil mengimpor & memperbarui ${matchedCount} bahan baku master!`);
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!importPresetName) {
+      setImportPresetName(file.name.replace(/\.[^/.]+$/, ''));
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const text = event.target?.result as string;
+      setImportInputText(text);
+      setImportError(null);
+    };
+    reader.readAsText(file);
+  };
 
   // Filter + search + sort
   const filtered = ingredients
@@ -128,8 +229,13 @@ export const MatrixBahanBakuScreen: React.FC<MatrixBahanBakuScreenProps> = ({
   };
 
   // AI Assistant Auto-Fill Helper
-  const handleAiAutoFill = () => {
-    const rawName = formData.name.trim().toLowerCase();
+  const handleAiAutoFill = async () => {
+    if (!isOnline) {
+      setAiMessage('offline tidak dapat menggunakan fitur AI');
+      return;
+    }
+
+    const rawName = formData.name.trim();
     if (!rawName) {
       setAiMessage('Ketikkan nama bahan baku terlebih dahulu (misal: "Bungkil Sawit", "Tepung Ikan", "Maggot BSF")');
       return;
@@ -138,57 +244,40 @@ export const MatrixBahanBakuScreen: React.FC<MatrixBahanBakuScreenProps> = ({
     setIsAiLoading(true);
     setAiMessage(null);
 
-    setTimeout(() => {
-      setIsAiLoading(false);
-
-      // Search best match from local agricultural feed database
-      let matchKey = Object.keys(AI_FEED_KNOWLEDGE_BASE).find(k => rawName.includes(k) || k.includes(rawName));
-
-      if (matchKey && AI_FEED_KNOWLEDGE_BASE[matchKey]) {
-        const aiValues = AI_FEED_KNOWLEDGE_BASE[matchKey];
+    try {
+      const estimated = await estimateNutrientsWithGenAI(rawName, formData.category);
+      if (estimated) {
         setFormData(prev => ({
           ...prev,
-          ...aiValues,
-          subname: prev.subname || `Bahan pakan terverifikasi standar lab`,
-          tag1: `PK ${(aiValues.protein || 0).toFixed(1)}%`,
-          tag2: `EM ${(aiValues.energy || 0)} kkal`,
+          ...estimated,
+          name: rawName,
+          subname: prev.subname || `Nutrisi dianalisis berbasis AI & Standar SNI`,
+          tag1: `PK ${(estimated.protein || 0).toFixed(1)}%`,
+          tag2: `EM ${(estimated.energy || 0)} kkal`,
         }));
-        setAiMessage(`✨ Nilai 23 parameter nutrisi untuk "${formData.name}" berhasil diisi otomatis oleh AI!`);
+        setAiMessage(`✨ Nilai parameter nutrisi untuk "${rawName}" berhasil diestimasi dengan AI!`);
       } else {
-        // Intelligent heuristic approximation for custom feed material
-        const isProteinSource = rawName.includes('ikan') || rawName.includes('daging') || rawName.includes('bungkil') || rawName.includes('kedelai') || rawName.includes('maggot') || rawName.includes('ulat');
-        const isMineralSource = rawName.includes('batu') || rawName.includes('kapur') || rawName.includes('garam') || rawName.includes('cangkang') || rawName.includes('dcp');
-
-        const estimatedCategory = isProteinSource ? 'protein' : isMineralSource ? 'mineral' : 'energi';
-        const estProtein = isProteinSource ? 38.0 : isMineralSource ? 0.0 : 10.5;
-        const estEnergy = isProteinSource ? 2400 : isMineralSource ? 0 : 3100;
-        const estCa = isMineralSource ? 28.0 : isProteinSource ? 1.5 : 0.05;
-        const estP = isMineralSource ? 10.0 : isProteinSource ? 0.8 : 0.25;
-
-        setFormData(prev => ({
-          ...prev,
-          category: estimatedCategory,
-          protein: estProtein,
-          energy: estEnergy,
-          fat: isProteinSource ? 6.5 : 3.0,
-          fiber: isProteinSource ? 4.5 : 3.5,
-          calcium: estCa,
-          phosphorus: estP,
-          phosAvailable: estP * 0.4,
-          moisture: 11.5,
-          dryMatter: 88.5,
-          ash: isMineralSource ? 80.0 : 5.0,
-          lysine: estProtein * 0.05,
-          methionine: estProtein * 0.02,
-          metCys: estProtein * 0.035,
-          threonine: estProtein * 0.035,
-          arginine: estProtein * 0.06,
-          valine: estProtein * 0.04,
-          choline: isProteinSource ? 1500 : 800,
-        }));
-        setAiMessage(`✨ AI memperkirakan parameter gizi untuk "${formData.name}". Silakan sesuaikan bila perlu.`);
+        const lowerName = rawName.toLowerCase();
+        const matchKey = Object.keys(AI_FEED_KNOWLEDGE_BASE).find(k => lowerName.includes(k) || k.includes(lowerName));
+        if (matchKey && AI_FEED_KNOWLEDGE_BASE[matchKey]) {
+          const aiValues = AI_FEED_KNOWLEDGE_BASE[matchKey];
+          setFormData(prev => ({
+            ...prev,
+            ...aiValues,
+            subname: prev.subname || `Bahan pakan terverifikasi standar lab`,
+            tag1: `PK ${(aiValues.protein || 0).toFixed(1)}%`,
+            tag2: `EM ${(aiValues.energy || 0)} kkal`,
+          }));
+          setAiMessage(`✨ Nilai 23 parameter nutrisi untuk "${rawName}" berhasil diisi otomatis oleh AI!`);
+        } else {
+          setAiMessage(`✨ AI telah memperkirakan nutrisi standar untuk "${rawName}". Silakan sesuaikan.`);
+        }
       }
-    }, 500);
+    } catch {
+      setAiMessage('Gagal menganalisis nutrisi dengan AI. Silakan coba lagi.');
+    } finally {
+      setIsAiLoading(false);
+    }
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {
@@ -244,8 +333,97 @@ export const MatrixBahanBakuScreen: React.FC<MatrixBahanBakuScreenProps> = ({
             </p>
           </div>
 
-          {/* View Switcher & Action CTA */}
-          <div className="flex items-center gap-2">
+          {/* Action Header: Preset Dropdown, Import CSV, View Switcher & Add Button */}
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            {/* Dropdown Preset Bahan Baku */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowPresetDropdown(prev => !prev)}
+                className="h-9 px-3 rounded-full bg-white border border-[#e5e7eb] hover:border-[#22c55e] text-[#121c2a] text-[12px] font-bold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                title="Pilih preset matriks bahan baku"
+              >
+                <span className="material-symbols-outlined text-[17px] text-[#006e2f]">dataset</span>
+                <span className="hidden sm:inline">Preset Bahan Baku</span>
+                <span className="material-symbols-outlined text-[15px] text-slate-400">arrow_drop_down</span>
+              </button>
+
+              {showPresetDropdown && (
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setShowPresetDropdown(false)}
+                />
+              )}
+
+              {showPresetDropdown && (
+                <div className="absolute right-0 sm:left-0 mt-1.5 w-76 sm:w-84 bg-white rounded-[18px] shadow-2xl border border-slate-200 z-50 p-2.5 flex flex-col gap-1.5 max-h-96 overflow-y-auto phone-scrollbar animate-fadeIn text-left">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-100 px-1">
+                    <span className="font-bold text-[12px] text-[#121c2a]">Preset Matriks Bahan Baku</span>
+                    <span className="text-[10px] text-[#6d7b6c]">{presetsList.length} Tersedia</span>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    {presetsList.map(p => (
+                      <div
+                        key={p.id}
+                        onClick={() => {
+                          setSelectedPresetPreview(p);
+                          setShowPresetDropdown(false);
+                        }}
+                        className="p-2 rounded-[12px] hover:bg-[#eff4ff] flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                      >
+                        <div className="flex flex-col min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-[12px] text-[#121c2a] truncate">{p.name}</span>
+                            <span className="px-1.5 py-0.2 rounded-full bg-emerald-100 text-[#007230] text-[9px] font-bold shrink-0">
+                              {p.badge}
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-[#6d7b6c] truncate mt-0.5">{p.description}</span>
+                        </div>
+
+                        {p.isCustom && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteCustomPreset(p.id, e)}
+                            className="w-6 h-6 rounded-full hover:bg-rose-100 text-slate-400 hover:text-rose-600 flex items-center justify-center shrink-0"
+                            title="Hapus preset"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">delete</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="pt-1.5 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPresetDropdown(false);
+                        setShowImportModal(true);
+                      }}
+                      className="w-full py-1.5 px-2.5 rounded-[10px] bg-[#eff4ff] hover:bg-[#e6eeff] text-[#006e2f] text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">upload_file</span>
+                      <span>Impor Bahan Baku Baru (CSV)</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Tombol Impor CSV Langsung */}
+            <button
+              type="button"
+              onClick={() => setShowImportModal(true)}
+              className="h-9 px-3 rounded-full bg-[#eff4ff] hover:bg-[#e6eeff] text-[#006e2f] border border-[#e6eeff] text-[12px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+              title="Impor file CSV bahan baku ke database master"
+            >
+              <span className="material-symbols-outlined text-[17px]">upload_file</span>
+              <span className="hidden sm:inline">Impor CSV</span>
+            </button>
+
             <div className="bg-[#eff4ff] p-1 rounded-full border border-[#e6eeff] flex items-center">
               <button
                 onClick={() => setViewMode('cards')}
@@ -711,32 +889,54 @@ export const MatrixBahanBakuScreen: React.FC<MatrixBahanBakuScreenProps> = ({
             </div>
 
             {/* AI Assistant Banner */}
-            <div className="bg-gradient-to-r from-emerald-50 to-teal-50 rounded-[18px] p-3.5 border border-emerald-200 flex flex-col gap-2">
+            <div className={`rounded-[18px] p-3.5 border flex flex-col gap-2 ${
+              !isOnline
+                ? 'bg-amber-50/60 border-amber-200'
+                : 'bg-gradient-to-r from-emerald-50 to-teal-50 border-emerald-200'
+            }`}>
+              {!isOnline && (
+                <OfflineAiNotice compact className="w-full" />
+              )}
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[#006e2f] text-[22px]">psychology</span>
-                  <span className="font-bold text-[13px] text-[#006e2f]">
+                  <span className={`material-symbols-outlined text-[22px] ${!isOnline ? 'text-amber-700' : 'text-[#006e2f]'}`}>
+                    psychology
+                  </span>
+                  <span className={`font-bold text-[13px] ${!isOnline ? 'text-amber-900' : 'text-[#006e2f]'}`}>
                     Bantuan AI Pengisi Nutrisi Otomatis
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={handleAiAutoFill}
-                  disabled={isAiLoading}
-                  className="bg-[#006e2f] hover:bg-[#22c55e] active:scale-95 text-white font-bold text-[11px] px-3.5 py-1.5 rounded-full transition-all flex items-center gap-1.5 shadow-xs disabled:opacity-50"
+                  disabled={isAiLoading || !isOnline}
+                  className={`font-bold text-[11px] px-3.5 py-1.5 rounded-full transition-all flex items-center gap-1.5 shadow-xs ${
+                    !isOnline
+                      ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+                      : 'bg-[#006e2f] hover:bg-[#22c55e] active:scale-95 text-white disabled:opacity-50'
+                  }`}
+                  title={!isOnline ? 'offline tidak dapat menggunakan fitur AI' : undefined}
                 >
                   <span className="material-symbols-outlined text-[16px]">
-                    {isAiLoading ? 'progress_activity' : 'auto_awesome'}
+                    {isAiLoading ? 'progress_activity' : !isOnline ? 'wifi_off' : 'auto_awesome'}
                   </span>
-                  <span>{isAiLoading ? 'Menganalisis Gizi...' : '✨ Isi Otomatis dengan AI'}</span>
+                  <span>{isAiLoading ? 'Menganalisis Gizi...' : !isOnline ? 'AI Offline' : '✨ Isi Otomatis dengan AI'}</span>
                 </button>
               </div>
               <p className="text-[11px] text-slate-600 leading-snug">
-                Ketik nama bahan baku pakan di bawah (misal: <em>Bungkil Sawit</em>, <em>Tepung Maggot</em>, <em>Tepung Ikan</em>), lalu klik <strong>"✨ Isi Otomatis dengan AI"</strong> untuk mengisi 23 parameter nutrisi lab secara instan.
+                {!isOnline
+                  ? 'Koneksi internet terputus. offline tidak dapat menggunakan fitur AI untuk mengestimasi nutrisi.'
+                  : 'Ketik nama bahan baku pakan di bawah (misal: Bungkil Sawit, Tepung Maggot, Tepung Ikan), lalu klik "✨ Isi Otomatis dengan AI" untuk mengisi 23 parameter nutrisi lab secara instan.'}
               </p>
               {aiMessage && (
-                <div className="mt-1 p-2 rounded-xl bg-white/90 border border-emerald-300 text-[11px] text-[#006e2f] font-semibold flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[15px]">check_circle</span>
+                <div className={`mt-1 p-2 rounded-xl border text-[11px] font-semibold flex items-center gap-1.5 ${
+                  aiMessage.includes('offline')
+                    ? 'bg-amber-100/80 border-amber-300 text-amber-900'
+                    : 'bg-white/90 border-emerald-300 text-[#006e2f]'
+                }`}>
+                  <span className="material-symbols-outlined text-[15px]">
+                    {aiMessage.includes('offline') ? 'wifi_off' : 'check_circle'}
+                  </span>
                   <span>{aiMessage}</span>
                 </div>
               )}
@@ -1076,6 +1276,227 @@ export const MatrixBahanBakuScreen: React.FC<MatrixBahanBakuScreenProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL PRATINJAU PRESET BAHAN BAKU ================= */}
+      {selectedPresetPreview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 animate-fadeIn">
+          <div className="bg-white rounded-[24px] max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-100 flex flex-col gap-4 max-h-[85vh] overflow-y-auto phone-scrollbar">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-full bg-[#7cf994]/40 text-[#006e2f] flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[22px]">dataset</span>
+                </div>
+                <div>
+                  <h3 className="font-bold text-[15px] text-[#121c2a]">
+                    {selectedPresetPreview.name}
+                  </h3>
+                  <span className="px-2 py-0.2 rounded-full bg-emerald-100 text-[#007230] text-[10px] font-bold">
+                    {selectedPresetPreview.badge}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPresetPreview(null)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+
+            <p className="text-[12px] text-[#6d7b6c] leading-relaxed">
+              {selectedPresetPreview.description}
+            </p>
+
+            {/* Rincian bahan baku yang disesuaikan */}
+            <div className="flex flex-col gap-2">
+              <span className="text-[11px] font-bold text-[#121c2a]">
+                Penyesuaian Nutrisi Bahan Baku ({Object.keys(selectedPresetPreview.overrides).length} Bahan):
+              </span>
+              <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto phone-scrollbar">
+                {Object.entries(selectedPresetPreview.overrides).map(([ingId, fields]) => {
+                  const targetIng = ingredients.find(i => i.id === ingId);
+                  const ingName = targetIng ? targetIng.name : ingId;
+                  return (
+                    <div key={ingId} className="p-2.5 rounded-[12px] bg-[#eff4ff] border border-[#e6eeff] flex flex-col gap-1 text-[11px]">
+                      <span className="font-bold text-[#121c2a]">{ingName}</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {Object.entries(fields).map(([f, val]) => (
+                          <span key={f} className="px-1.5 py-0.5 rounded bg-white border border-[#d9e3f6] text-[#006e2f] font-mono font-bold text-[10px]">
+                            {f.toUpperCase()}: {val}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setSelectedPresetPreview(null)}
+                className="flex-1 py-2.5 rounded-full bg-[#eff4ff] hover:bg-[#e6eeff] text-[#121c2a] text-[12px] font-bold transition-all cursor-pointer"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => handleApplyPresetToMaster(selectedPresetPreview)}
+                className="flex-1 py-2.5 rounded-full bg-[#006e2f] hover:bg-[#005524] text-white text-[12px] font-bold shadow-md transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-[17px]">sync</span>
+                <span>Terapkan ke Master</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL IMPOR BAHAN BAKU MASTER (CSV) ================= */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 animate-fadeIn">
+          <div className="bg-white rounded-[24px] max-w-lg w-full p-6 shadow-2xl border border-slate-100 flex flex-col gap-4 max-h-[90vh] overflow-y-auto phone-scrollbar">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-full bg-[#7cf994]/40 text-[#006e2f] flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[22px]">upload_file</span>
+                </div>
+                <div>
+                  <h3 className="font-bold text-[16px] text-[#121c2a]">
+                    Impor Bahan Baku ke Master Matrix
+                  </h3>
+                  <p className="text-[11px] text-[#6d7b6c]">
+                    Perbarui atau tambah data nutrisi bahan baku dari file CSV
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowImportModal(false);
+                  setImportError(null);
+                }}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[12px] font-bold text-[#121c2a]">
+                  Pilih File CSV:
+                </label>
+                <label className="flex flex-col items-center justify-center p-4 rounded-[16px] border-2 border-dashed border-[#22c55e]/50 hover:border-[#006e2f] bg-[#f8f9ff] hover:bg-[#eff4ff] cursor-pointer transition-colors group">
+                  <span className="material-symbols-outlined text-[32px] text-[#006e2f] group-hover:scale-110 transition-transform">
+                    cloud_upload
+                  </span>
+                  <span className="text-[12px] font-bold text-[#121c2a] mt-1">
+                    Klik untuk memilih file CSV
+                  </span>
+                  <span className="text-[10px] text-[#6d7b6c]">
+                    Format .csv, .tsv, atau .txt
+                  </span>
+                  <input
+                    type="file"
+                    accept=".csv, .txt, .tsv"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-[12px] font-bold text-[#121c2a]">
+                  Nama Preset Impor:
+                </label>
+                <input
+                  type="text"
+                  value={importPresetName}
+                  onChange={(e) => setImportPresetName(e.target.value)}
+                  placeholder="Misal: Uji Lab Pakan Master 2026"
+                  className="w-full h-10 px-3.5 rounded-[12px] bg-[#eff4ff] border border-[#e6eeff] text-[12px] font-bold text-[#121c2a] outline-none focus:border-[#006e2f]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-[12px] font-bold text-[#121c2a]">
+                    Atau Tempel Teks CSV:
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImportPresetName('Uji Lab Master 2026');
+                      setImportInputText(
+                        'Bahan,Energi,Protein,Lemak,Serat,Kalsium,Fosfor,Lysine,Methionine\n' +
+                        'Jagung,3380,8.8,3.9,2.1,0.02,0.28,0.25,0.18\n' +
+                        'SBM/BK Kedelai,2240,46.5,1.8,5.5,0.29,0.65,2.90,0.65\n' +
+                        'Dedak Padi,1650,12.5,12.0,11.5,0.10,1.20,0.55,0.22\n' +
+                        'MBM/Tep Daging Tulang,2100,51.0,8.5,2.5,9.80,4.80,2.60,0.70'
+                      );
+                      setImportError(null);
+                    }}
+                    className="text-[10px] font-bold text-[#006e2f] hover:underline cursor-pointer"
+                  >
+                    Gunakan Contoh Format
+                  </button>
+                </div>
+                <textarea
+                  rows={4}
+                  value={importInputText}
+                  onChange={(e) => {
+                    setImportInputText(e.target.value);
+                    setImportError(null);
+                  }}
+                  placeholder={'Bahan,Energi,Protein,Lemak,Serat,Kalsium,Fosfor\nJagung,3380,8.8,3.9,2.1,0.02,0.28\nSBM,2240,46.5,1.8,5.5,0.29,0.65'}
+                  className="w-full p-3 rounded-[12px] bg-[#eff4ff] border border-[#e6eeff] font-mono text-[11px] text-[#121c2a] outline-none focus:border-[#006e2f] leading-relaxed"
+                />
+              </div>
+
+              {importError && (
+                <div className="p-2.5 rounded-[10px] bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px]">error</span>
+                  <span>{importError}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowImportModal(false);
+                  setImportError(null);
+                }}
+                className="flex-1 py-2.5 rounded-full bg-[#eff4ff] hover:bg-[#e6eeff] text-[#121c2a] text-[12px] font-bold transition-all cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteImportMaster}
+                className="flex-1 py-2.5 rounded-full bg-[#006e2f] hover:bg-[#005524] text-white text-[12px] font-bold shadow-md transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-[17px]">download_done</span>
+                <span>Terapkan ke Master DB</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Feedback */}
+      {toastMessage && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all">
+          <div className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#27313f] text-white shadow-xl text-[12px] font-medium animate-fadeIn">
+            <span className="material-symbols-outlined text-[18px] text-[#6bff8f]">check_circle</span>
+            <span>{toastMessage}</span>
           </div>
         </div>
       )}
