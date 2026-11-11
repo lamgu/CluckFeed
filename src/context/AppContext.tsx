@@ -86,7 +86,12 @@ interface AppContextType {
   setResultSource: (source: 'beranda' | 'riwayat' | 'workflow-step3') => void;
 
   // Actions
-  handleCalculate: (customNutrients?: Partial<TargetNutrisi>, customConstraints?: NutrientConstraintSpec[]) => FormulaResultData;
+  handleCalculate: (
+    customNutrients?: Partial<TargetNutrisi>,
+    customConstraints?: NutrientConstraintSpec[],
+    overrideIngredients?: Ingredient[],
+    targetPhaseName?: string
+  ) => FormulaResultData;
   handleSelectPreset: (preset: PresetItem) => void;
   handleRepeatFormula: (item: HistoryFormulaItem) => void;
   handleViewFormulaDetails: (item?: HistoryFormulaItem, source?: 'beranda' | 'riwayat') => void;
@@ -299,28 +304,46 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // ---- Calculate Formulation ----
   const handleCalculate = useCallback((
     customNutrients?: Partial<TargetNutrisi>,
-    customConstraints?: NutrientConstraintSpec[]
+    customConstraints?: NutrientConstraintSpec[],
+    overrideIngredients?: Ingredient[],
+    targetPhaseName?: string
   ): FormulaResultData => {
     const effectiveDays = ageUnit === 'minggu' ? ageValue * 7 : ageValue;
-    let phaseStr = 'Grower';
-    if (livestock === 'broiler') {
-      if (effectiveDays <= 12) phaseStr = 'Starter';
-      else if (effectiveDays <= 28) phaseStr = 'Grower';
-      else phaseStr = 'Finisher';
-    } else {
-      if (effectiveDays <= 35) phaseStr = 'Starter';
-      else if (effectiveDays <= 70) phaseStr = 'Grower';
-      else if (effectiveDays <= 105) phaseStr = 'Developer';
-      else if (effectiveDays <= 126) phaseStr = 'Pre-Layer';
-      else if (effectiveDays <= 315) phaseStr = 'Layer-1';
-      else if (effectiveDays <= 560) phaseStr = 'Layer-2';
-      else phaseStr = 'Layer-3';
+    let phaseStr = targetPhaseName || 'Grower';
+    if (!targetPhaseName) {
+      if (livestock === 'broiler') {
+        if (effectiveDays <= 12) phaseStr = 'Starter';
+        else if (effectiveDays <= 28) phaseStr = 'Grower';
+        else phaseStr = 'Finisher';
+      } else {
+        if (effectiveDays <= 35) phaseStr = 'Starter';
+        else if (effectiveDays <= 70) phaseStr = 'Grower';
+        else if (effectiveDays <= 105) phaseStr = 'Developer';
+        else if (effectiveDays <= 126) phaseStr = 'Pre-Layer';
+        else if (effectiveDays <= 315) phaseStr = 'Layer-1';
+        else if (effectiveDays <= 560) phaseStr = 'Layer-2';
+        else phaseStr = 'Layer-3';
+      }
     }
 
     const currentMarketPrice = livestock === 'broiler' ? marketPrices.broiler : marketPrices.layer;
     
-    // CRITICAL: Use getEffectiveIngredients() so the LP solver strictly solves with user's customized nutrients from Tahap 2!
-    const effectiveIngs = getEffectiveIngredients();
+    // CRITICAL: Use overrideIngredients (from active preset) if provided; otherwise getEffectiveIngredients()
+    const rawIngs = (overrideIngredients && overrideIngredients.length > 0)
+      ? overrideIngredients
+      : getEffectiveIngredients();
+
+    // Ensure custom nutrient overrides are properly applied
+    const effectiveIngs = rawIngs.map(ing => {
+      const overrides = customNutrientOverrides[ing.id];
+      if (overrides && Object.keys(overrides).length > 0) {
+        return {
+          ...ing,
+          ...overrides
+        };
+      }
+      return ing;
+    });
 
     const result = solveFeedFormulation(
       effectiveIngs,
@@ -354,7 +377,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }).catch(console.error);
 
     return result;
-  }, [ageUnit, ageValue, livestock, marketPrices, getEffectiveIngredients, batchKg, addHistory]);
+  }, [ageUnit, ageValue, livestock, marketPrices, getEffectiveIngredients, customNutrientOverrides, batchKg, addHistory]);
 
   // Preset Selection
   const handleSelectPreset = useCallback((preset: PresetItem) => {

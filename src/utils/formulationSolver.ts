@@ -98,46 +98,6 @@ export function solveFeedFormulation(
   const dateStr = 'Hari ini, ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
   const batchName = `${livestock === 'broiler' ? 'Broiler' : 'Layer'} ${phase} Batch`;
 
-  if (validationErrors.length > 0) {
-    return {
-      id: 'batch-' + Date.now(),
-      batchName,
-      batchNumber,
-      dateStr,
-      livestock,
-      phase,
-      totalBatchKg: batchKg,
-      isFeasible: false,
-      totalCost: 0,
-      costPerKg: 0,
-      costPerTon: 0,
-      marketPrice: benchmarkPrice,
-      savingPercent: 0,
-      savingAmount: 0,
-      ingredients: [],
-      nutrients: {
-        pk: { val: 0, min: 0, max: 100, ok: false, percentProgress: 0 },
-        em: { val: 0, min: 0, max: 5000, ok: false, percentProgress: 0 },
-        ca: { val: 0, min: 0, max: 10, ok: false, percentProgress: 0 },
-        p:  { val: 0, min: 0, max: 5, ok: false, percentProgress: 0 },
-      },
-      solverStatus: 'infeasible',
-      solverMessage: validationErrors[0],
-      nutrientResults: [],
-      totalFormulaPct: 0,
-      causeText: validationErrors.join(' '),
-      expertAdvice: 'Perbaiki batas inklusi bahan atau target nutrisi yang bertentangan.',
-      deficits: validationErrors.map((err, idx) => ({
-        name: `Validasi Input #${idx + 1}`,
-        target: 'Valid',
-        current: 'Tidak Valid',
-        gap: err,
-        progressPercent: 0,
-        color: 'bg-error',
-      })),
-    };
-  }
-
   // Execute Simplex LP solver
   const lpOutput = runLPSolver({
     ingredients: activeIngs,
@@ -146,52 +106,7 @@ export function solveFeedFormulation(
     marketPricePerKg: benchmarkPrice,
   });
 
-  if (lpOutput.status !== 'optimal') {
-    // Collect deficits from unfulfilled constraints
-    const deficits = lpOutput.nutrients
-      .filter(n => n.status === 'below_min' || n.status === 'above_max')
-      .map(n => ({
-        name: n.name,
-        target: n.min !== null ? `Min ${n.min} ${n.unit}` : `Max ${n.max} ${n.unit}`,
-        current: `${Number(n.calculated.toFixed(2))} ${n.unit}`,
-        gap: n.status === 'below_min' && n.min !== null
-          ? `Kurang ${(n.min - n.calculated).toFixed(2)} ${n.unit}`
-          : `Lebih ${(n.calculated - (n.max ?? 0)).toFixed(2)} ${n.unit}`,
-        progressPercent: n.min && n.min > 0 ? Math.min(100, Math.round((n.calculated / n.min) * 100)) : 0,
-        color: 'bg-error',
-      }));
-
-    return {
-      id: 'batch-' + Date.now(),
-      batchName,
-      batchNumber,
-      dateStr,
-      livestock,
-      phase,
-      totalBatchKg: batchKg,
-      isFeasible: false,
-      totalCost: 0,
-      costPerKg: 0,
-      costPerTon: 0,
-      marketPrice: benchmarkPrice,
-      savingPercent: 0,
-      savingAmount: 0,
-      ingredients: [],
-      nutrients: {
-        pk: { val: 0, min: 0, max: 100, ok: false, percentProgress: 0 },
-        em: { val: 0, min: 0, max: 5000, ok: false, percentProgress: 0 },
-        ca: { val: 0, min: 0, max: 10, ok: false, percentProgress: 0 },
-        p:  { val: 0, min: 0, max: 5, ok: false, percentProgress: 0 },
-      },
-      solverStatus: lpOutput.status,
-      solverMessage: lpOutput.message,
-      nutrientResults: lpOutput.nutrients,
-      totalFormulaPct: 0,
-      causeText: lpOutput.message,
-      expertAdvice: 'Pilihlah bahan baku tambahan (seperti premix, asam amino sintetis, atau sumber mineral) atau longgarkan target nutrisi agar sistem LP dapat menemukan kombinasi biaya minimum.',
-      deficits,
-    };
-  }
+  const isOptimal = lpOutput.status === 'optimal';
 
   // Find 4 key benchmark nutrients for legacy UI cards
   const pkRes = lpOutput.nutrients.find(n => n.id === 'protein');
@@ -204,6 +119,25 @@ export function solveFeedFormulation(
   const caVal = Number((caRes?.calculated ?? 0).toFixed(2));
   const pVal  = Number((pRes?.calculated ?? 0).toFixed(2));
 
+  const pkMin = (pkRes?.min !== undefined && pkRes.min !== null) ? pkRes.min : 18;
+  const emMin = (emRes?.min !== undefined && emRes.min !== null) ? emRes.min : 2900;
+  const caMin = (caRes?.min !== undefined && caRes.min !== null) ? caRes.min : 0.8;
+  const pMin  = (pRes?.min !== undefined && pRes.min !== null) ? pRes.min : 0.4;
+
+  // Collect deficits from unfulfilled constraints
+  const deficits = lpOutput.nutrients
+    .filter(n => n.status === 'below_min' || n.status === 'above_max')
+    .map(n => ({
+      name: n.name,
+      target: n.min !== null ? `Min ${n.min} ${n.unit}` : `Max ${n.max} ${n.unit}`,
+      current: `${Number(n.calculated.toFixed(2))} ${n.unit}`,
+      gap: n.status === 'below_min' && n.min !== null
+        ? `Kurang ${(n.min - n.calculated).toFixed(2)} ${n.unit}`
+        : `Lebih ${(n.calculated - (n.max ?? 0)).toFixed(2)} ${n.unit}`,
+      progressPercent: n.min && n.min > 0 ? Math.min(100, Math.round((n.calculated / n.min) * 100)) : 0,
+      color: 'bg-error',
+    }));
+
   return {
     id: 'batch-' + Date.now(),
     batchName,
@@ -212,7 +146,7 @@ export function solveFeedFormulation(
     livestock,
     phase,
     totalBatchKg: batchKg,
-    isFeasible: true,
+    isFeasible: isOptimal && deficits.length === 0,
     totalCost: Math.round(lpOutput.totalCost),
     costPerKg: Math.round(lpOutput.costPerKg),
     costPerTon: Math.round(lpOutput.costPerTon),
@@ -223,36 +157,41 @@ export function solveFeedFormulation(
     nutrients: {
       pk: {
         val: pkVal,
-        min: pkRes?.min ?? 18,
+        min: pkMin,
         max: pkRes?.max ?? 25,
         ok: pkRes?.status === 'ok' || pkRes?.status === 'unconstrained',
-        percentProgress: pkRes?.min ? Math.min(100, Math.round((pkVal / pkRes.min) * 100)) : 100,
+        percentProgress: pkMin > 0 ? Math.min(100, Math.round((pkVal / pkMin) * 100)) : 100,
       },
       em: {
         val: emVal,
-        min: emRes?.min ?? 2700,
+        min: emMin,
         max: emRes?.max ?? 3300,
         ok: emRes?.status === 'ok' || emRes?.status === 'unconstrained',
-        percentProgress: emRes?.min ? Math.min(100, Math.round((emVal / emRes.min) * 100)) : 100,
+        percentProgress: emMin > 0 ? Math.min(100, Math.round((emVal / emMin) * 100)) : 100,
       },
       ca: {
         val: caVal,
-        min: caRes?.min ?? 0.8,
-        max: caRes?.max ?? 4.0,
+        min: caMin,
+        max: caRes?.max ?? 1.2,
         ok: caRes?.status === 'ok' || caRes?.status === 'unconstrained',
-        percentProgress: caRes?.min ? Math.min(100, Math.round((caVal / caRes.min) * 100)) : 100,
+        percentProgress: caMin > 0 ? Math.min(100, Math.round((caVal / caMin) * 100)) : 100,
       },
       p: {
         val: pVal,
-        min: pRes?.min ?? 0.35,
-        max: pRes?.max ?? 1.0,
+        min: pMin,
+        max: pRes?.max ?? 0.8,
         ok: pRes?.status === 'ok' || pRes?.status === 'unconstrained',
-        percentProgress: pRes?.min ? Math.min(100, Math.round((pVal / pRes.min) * 100)) : 100,
+        percentProgress: pMin > 0 ? Math.min(100, Math.round((pVal / pMin) * 100)) : 100,
       },
     },
-    solverStatus: 'optimal',
+    solverStatus: lpOutput.status,
     solverMessage: lpOutput.message,
     nutrientResults: lpOutput.nutrients,
-    totalFormulaPct: Number(lpOutput.totalFormulaPct.toFixed(2)),
+    totalFormulaPct: Math.round(lpOutput.totalFormulaPct),
+    causeText: isOptimal ? undefined : lpOutput.message,
+    expertAdvice: isOptimal
+      ? undefined
+      : 'Pilihlah bahan baku tambahan (seperti premix, asam amino sintetis, atau sumber mineral) atau longgarkan target nutrisi agar sistem LP dapat menemukan kombinasi biaya minimum.',
+    deficits,
   };
 }

@@ -634,7 +634,8 @@ export const WorkflowStep1Ingredients: React.FC<WorkflowStep1Props> = ({
               : 'bg-slate-200 text-slate-400 cursor-not-allowed'
           }`}
         >
-          <span>{selectedPresetId ? 'Lanjut ke Matriks Nutrisi (2/3)' : 'Pilih Preset Terlebih Dahulu'}</span>
+          <span className="hidden sm:inline">{selectedPresetId ? 'Lanjut ke Matriks Nutrisi (2/3)' : 'Pilih Preset Terlebih Dahulu'}</span>
+          <span className="sm:hidden">{selectedPresetId ? 'Lanjut (2/3)' : 'Pilih Preset'}</span>
           <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
         </button>
       </div>

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { LivestockType, AgeUnit, TargetNutrisi } from '../types';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { Ingredient, LivestockType, AgeUnit, TargetNutrisi } from '../types';
 import {
   NutrientConstraintSpec,
   NUTRIENT_SPECS,
@@ -8,7 +8,118 @@ import {
 } from '../utils/lpSolver';
 import { getPresetKey } from '../utils/formulationSolver';
 
+// Helper to parse numbers properly, handling Indonesian thousand separator (e.g. "3.000 kkal" -> 3000)
+function parseTargetNumber(val: any): number {
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  if (!val) return 0;
+  let s = String(val).trim();
+  if (/^\d+\.\d{3}/.test(s)) {
+    s = s.replace('.', '');
+  }
+  s = s.replace(',', '.');
+  const match = s.match(/[-+]?[0-9]*\.?[0-9]+/);
+  return match ? parseFloat(match[0]) : 0;
+}
+
+// Helper to determine livestock from target name/category
+function parseTargetLivestock(item: any): LivestockType {
+  const cat = (item.category || item.raw?.category || '').toLowerCase();
+  const name = `${item.phase || ''} ${item.name || ''} ${item.raw?.phase || ''} ${item.raw?.name || ''}`.toLowerCase();
+  if (
+    cat === 'layer' ||
+    name.includes('layer') ||
+    name.includes('petelur') ||
+    name.includes('pullet') ||
+    name.includes('telur') ||
+    name.includes('egg')
+  ) {
+    return 'layer';
+  }
+  return 'broiler';
+}
+
+// Helper to extract age value & unit from target name/ageWeek/phase
+function parseTargetAge(item: any): { value: number; unit: AgeUnit } {
+  const directAge = String(item.ageWeek || item.age || item.raw?.ageWeek || item.raw?.age || '').trim().toLowerCase();
+
+  // 1. Check directAge for minggu / mgg / week first (e.g. "0 - 2 Minggu", "2 Minggu", "2 Mgg")
+  const mggMatch = directAge.match(/(\d+)\s*[-–]\s*(\d+)\s*(?:minggu|mgg|week)/i);
+  if (mggMatch) {
+    const val = parseInt(mggMatch[2]);
+    if (!isNaN(val) && val > 0) return { value: val, unit: 'minggu' };
+  }
+  const mggSingle = directAge.match(/(\d+)\s*(?:minggu|mgg|week)/i);
+  if (mggSingle) {
+    const val = parseInt(mggSingle[1]);
+    if (!isNaN(val) && val > 0) return { value: val, unit: 'minggu' };
+  }
+
+  // 2. Check directAge for hari / day (e.g. "0 - 14 Hari", "21 Hari")
+  const hariMatch = directAge.match(/(\d+)\s*[-–]\s*(\d+)\s*(?:hari|day)/i);
+  if (hariMatch) {
+    const val = parseInt(hariMatch[2]);
+    if (!isNaN(val) && val > 0) return { value: val, unit: 'hari' };
+  }
+  const hariSingle = directAge.match(/(\d+)\s*(?:hari|day)/i);
+  if (hariSingle) {
+    const val = parseInt(hariSingle[1]);
+    if (!isNaN(val) && val > 0) return { value: val, unit: 'hari' };
+  }
+
+  // 3. Check combined text from phase, name, raw
+  const text = `${directAge} ${item.phase || ''} ${item.name || ''} ${item.raw?.phase || ''} ${item.raw?.name || ''}`.toLowerCase();
+
+  const textMggRange = text.match(/(\d+)\s*[-–]\s*(\d+)\s*(?:minggu|mgg|week)/i);
+  if (textMggRange) {
+    const val = parseInt(textMggRange[2]);
+    if (!isNaN(val) && val > 0) return { value: val, unit: 'minggu' };
+  }
+  const textMggSingle = text.match(/(\d+)\s*(?:minggu|mgg|week)/i);
+  if (textMggSingle) {
+    const val = parseInt(textMggSingle[1]);
+    if (!isNaN(val) && val > 0) return { value: val, unit: 'minggu' };
+  }
+
+  const textHariRange = text.match(/(\d+)\s*[-–]\s*(\d+)\s*(?:hari|day)/i);
+  if (textHariRange) {
+    const val = parseInt(textHariRange[2]);
+    if (!isNaN(val) && val > 0) return { value: val, unit: 'hari' };
+  }
+  const textHariSingle = text.match(/(\d+)\s*(?:hari|day)/i);
+  if (textHariSingle) {
+    const val = parseInt(textHariSingle[1]);
+    if (!isNaN(val) && val > 0) return { value: val, unit: 'hari' };
+  }
+
+  // 4. Raw numbers like "2"
+  const rawNum = directAge.match(/^(\d+)$/);
+  if (rawNum) {
+    const val = parseInt(rawNum[1]);
+    if (!isNaN(val) && val > 0) {
+      return { value: val, unit: val <= 10 ? 'minggu' : 'hari' };
+    }
+  }
+
+  // 5. Fallback based on phase keywords
+  if (text.includes('starter')) {
+    return { value: 2, unit: 'minggu' };
+  } else if (text.includes('grower')) {
+    return { value: 4, unit: 'minggu' };
+  } else if (text.includes('finisher')) {
+    return { value: 5, unit: 'minggu' };
+  } else if (text.includes('pre-layer') || text.includes('pullet')) {
+    return { value: 16, unit: 'minggu' };
+  } else if (text.includes('layer-1') || text.includes('layer 1') || text.includes('fase 1') || text.includes('produksi 1')) {
+    return { value: 25, unit: 'minggu' };
+  } else if (text.includes('layer-2') || text.includes('layer 2') || text.includes('fase 2')) {
+    return { value: 50, unit: 'minggu' };
+  }
+
+  return { value: 2, unit: 'minggu' };
+}
+
 interface WorkflowStep3Props {
+  ingredients?: Ingredient[];
   livestock: LivestockType;
   setLivestock: (l: LivestockType) => void;
   ageValue: number;
@@ -19,12 +130,13 @@ interface WorkflowStep3Props {
   setBatchKg: (b: number) => void;
   presetTargets?: any[];
   presetName?: string;
-  onCalculate: (customNutrients?: Partial<TargetNutrisi>, customConstraints?: NutrientConstraintSpec[]) => void;
+  onCalculate: (customNutrients?: Partial<TargetNutrisi>, customConstraints?: NutrientConstraintSpec[], targetPhaseName?: string) => void;
   onBack: () => void;
   onGoHome?: () => void;
 }
 
 export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
+  ingredients,
   livestock,
   setLivestock,
   ageValue,
@@ -48,14 +160,23 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
     if (!presetTargets || presetTargets.length === 0) return [];
     return presetTargets.map((item: any, idx: number) => {
       const name = item.phase || item.name || `Target ${idx + 1}`;
-      const age = item.ageWeek || '';
+      const age = item.ageWeek || item.age || '';
       const cat = item.category || 'broiler';
-      const pk = parseFloat(item.pk || item.protein || 0);
-      const em = parseFloat(item.em || item.energy || 0);
-      const ca = parseFloat(item.ca || item.calcium || 0);
-      const p = parseFloat(item.p || item.phosphorus || 0);
-      const lys = parseFloat(item.lys || item.lysine || 0);
-      const met = parseFloat(item.met || item.methionine || 0);
+      const pk = parseTargetNumber(item.pk ?? item.protein);
+      const em = parseTargetNumber(item.em ?? item.energy);
+      const ca = parseTargetNumber(item.ca ?? item.calcium);
+      const p = parseTargetNumber(item.p ?? item.phosphorus);
+      const fat = parseTargetNumber(item.fat);
+      const fiber = parseTargetNumber(item.fiber);
+      const pati = parseTargetNumber(item.pati);
+      const moisture = parseTargetNumber(item.moisture);
+      const ash = parseTargetNumber(item.ash);
+      const sodium = parseTargetNumber(item.sodium);
+      const chloride = parseTargetNumber(item.chloride);
+      const lys = parseTargetNumber(item.lys ?? item.lysine);
+      const met = parseTargetNumber(item.met ?? item.methionine);
+      const threonine = parseTargetNumber(item.threonine);
+      const tryptophan = parseTargetNumber(item.tryptophan);
       return {
         id: item.id || `preset-target-${idx}`,
         name,
@@ -65,8 +186,17 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
         em,
         ca,
         p,
+        fat,
+        fiber,
+        pati,
+        moisture,
+        ash,
+        sodium,
+        chloride,
         lys,
         met,
+        threonine,
+        tryptophan,
         raw: item
       };
     });
@@ -74,22 +204,39 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
 
   const [selectedPresetTargetId, setSelectedPresetTargetId] = useState<string>('');
 
-  // Otomatis aktifkan target preset jika tersedia
+  // Sinkronisasi Jenis Ternak & Umur Ternak di Panel Kiri dengan Target yang Dipilih di Sebelahnya
+  const syncTargetToLeftPanel = useCallback((target: any) => {
+    if (!target) return;
+    // 1. Sync Jenis Ternak
+    const targetLivestock = parseTargetLivestock(target);
+    setLivestock(targetLivestock);
+
+    // 2. Sync Umur Ternak (Value & Unit)
+    const targetAge = parseTargetAge(target);
+    if (targetAge) {
+      setAgeUnit(targetAge.unit);
+      setAgeValue(targetAge.value);
+    }
+  }, [setLivestock, setAgeUnit, setAgeValue]);
+
+  // Otomatis aktifkan target preset jika tersedia & sinkronkan detailnya ke panel kiri
   useEffect(() => {
     if (normalizedPresetTargets.length > 0) {
-      setSelectedPresetTargetId(normalizedPresetTargets[0].id);
+      const firstTarget = normalizedPresetTargets[0];
+      setSelectedPresetTargetId(firstTarget.id);
       setTargetMode('preset');
+      syncTargetToLeftPanel(firstTarget);
     }
-  }, [normalizedPresetTargets]);
+  }, [normalizedPresetTargets, syncTargetToLeftPanel]);
 
   // Auto-detected Phase calculation according to CSV template
   const effectiveAgeDays = ageUnit === 'minggu' ? ageValue * 7 : ageValue;
 
   const currentSpek = useMemo(() => {
     if (livestock === 'broiler') {
-      if (effectiveAgeDays <= 12) {
+      if (effectiveAgeDays <= 14) {
         return {
-          phase: 'Broiler Starter (0–12 Hari)',
+          phase: 'Broiler Starter (0–14 Hari)',
           pk: '21.0%',
           em: '2.900 kkal',
           ca: '0.96 - 1.00%',
@@ -102,7 +249,7 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
       }
       if (effectiveAgeDays <= 28) {
         return {
-          phase: 'Broiler Grower (13–28 Hari)',
+          phase: 'Broiler Grower (15–28 Hari)',
           pk: '19.0%',
           em: '2.950 kkal',
           ca: '0.80 - 1.00%',
@@ -219,6 +366,14 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
 
   const detectedPhase = currentSpek.phase;
 
+  // Active target object when in preset mode
+  const activeSelectedTarget = useMemo(() => {
+    if (targetMode === 'preset') {
+      return normalizedPresetTargets.find(t => t.id === selectedPresetTargetId) || null;
+    }
+    return null;
+  }, [targetMode, normalizedPresetTargets, selectedPresetTargetId]);
+
   // Active nutrient constraint specifications for Simplex LP solver
   const [nutrientConstraints, setNutrientConstraints] = useState<NutrientConstraintSpec[]>(() => {
     const key = getPresetKey(livestock, detectedPhase);
@@ -228,10 +383,14 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
 
   // Keep constraints synchronized whenever livestock or age phase changes
   useEffect(() => {
+    if (targetMode === 'preset' && selectedPresetTargetId) {
+      applyPresetTargetToConstraints(selectedPresetTargetId);
+      return;
+    }
     const key = getPresetKey(livestock, detectedPhase);
     const p = PHASE_PRESETS[key] ?? PHASE_PRESETS['broiler-grower'];
     setNutrientConstraints(buildConstraintsFromPreset(p));
-  }, [livestock, detectedPhase]);
+  }, [livestock, detectedPhase, targetMode, selectedPresetTargetId]);
 
   const updateConstraint = (id: string, partial: Partial<NutrientConstraintSpec>) => {
     setNutrientConstraints(prev =>
@@ -250,13 +409,41 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
     if (!t) return;
     setNutrientConstraints(prev =>
       prev.map(c => {
-        if (c.id === 'protein' && t.pk > 0) return { ...c, min: t.pk };
-        if (c.id === 'em' && t.em > 0) return { ...c, min: t.em };
-        if (c.id === 'calcium' && t.ca > 0) return { ...c, min: t.ca };
-        if (c.id === 'phosphorus' && t.p > 0) return { ...c, min: t.p };
-        if (c.id === 'lysine' && t.lys > 0) return { ...c, min: t.lys };
-        if (c.id === 'methionine' && t.met > 0) return { ...c, min: t.met };
-        return c;
+        let min = c.min;
+        let max = c.max;
+        let enabled = c.enabled;
+
+        if (c.id === 'protein' && t.pk > 0) { min = t.pk; enabled = true; }
+        if (c.id === 'em' && t.em > 0) { min = t.em; enabled = true; }
+        if (c.id === 'calcium' && t.ca > 0) {
+          min = t.ca;
+          enabled = true;
+          if (max !== null && max < min) max = Number((min * 1.35).toFixed(2));
+        }
+        if (c.id === 'phosphorus' && t.p > 0) { min = t.p; enabled = true; }
+        if (c.id === 'phosAvailable' && t.p > 0) { min = Number((t.p * 0.45).toFixed(2)); enabled = true; }
+        if (c.id === 'fat' && t.fat > 0) { min = t.fat; enabled = true; }
+        if (c.id === 'fiber' && t.fiber > 0) { max = t.fiber; enabled = true; }
+        if (c.id === 'sodium' && t.sodium > 0) {
+          min = t.sodium;
+          enabled = true;
+          if (max !== null && max < min) max = Number((min * 1.5).toFixed(2));
+        }
+        if (c.id === 'chloride' && t.chloride > 0) {
+          min = t.chloride;
+          enabled = true;
+          if (max !== null && max < min) max = Number((min * 1.5).toFixed(2));
+        }
+        if (c.id === 'lysine' && t.lys > 0) { min = t.lys; enabled = true; }
+        if (c.id === 'methionine' && t.met > 0) { min = t.met; enabled = true; }
+        if (c.id === 'threonine' && t.threonine > 0) { min = t.threonine; enabled = true; }
+        if (c.id === 'tryptophan' && t.tryptophan > 0) { min = t.tryptophan; enabled = true; }
+
+        if (min !== null && max !== null && min > max) {
+          max = Number((min * 1.3).toFixed(2));
+        }
+
+        return { ...c, min, max, enabled };
       })
     );
   };
@@ -271,7 +458,17 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
     setIsCalculating(true);
     setTimeout(() => {
       setIsCalculating(false);
-      onCalculate(undefined, nutrientConstraints);
+      const selectedTarget = normalizedPresetTargets.find(t => t.id === selectedPresetTargetId);
+      const targetPhaseName = (targetMode === 'preset' && selectedTarget)
+        ? selectedTarget.name
+        : detectedPhase;
+      const targetNutrisiObj: Partial<TargetNutrisi> = (targetMode === 'preset' && selectedTarget) ? {
+        pkMin: selectedTarget.pk > 0 ? selectedTarget.pk : undefined,
+        emMin: selectedTarget.em > 0 ? selectedTarget.em : undefined,
+        caMin: selectedTarget.ca > 0 ? selectedTarget.ca : undefined,
+        pMin: selectedTarget.p > 0 ? selectedTarget.p : undefined,
+      } : {};
+      onCalculate(targetNutrisiObj, nutrientConstraints, targetPhaseName);
     }, 600);
   };
 
@@ -598,8 +795,13 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
                     <select
                       value={selectedPresetTargetId}
                       onChange={(e) => {
-                        setSelectedPresetTargetId(e.target.value);
-                        applyPresetTargetToConstraints(e.target.value);
+                        const newId = e.target.value;
+                        setSelectedPresetTargetId(newId);
+                        const target = normalizedPresetTargets.find(t => t.id === newId);
+                        if (target) {
+                          syncTargetToLeftPanel(target);
+                        }
+                        applyPresetTargetToConstraints(newId);
                       }}
                       className="w-full px-3.5 py-2.5 pr-8 rounded-[12px] bg-white border border-[#22c55e]/50 text-[12px] font-bold text-[#121c2a] outline-none focus:ring-2 focus:ring-[#006e2f] cursor-pointer appearance-none shadow-2xs"
                     >
@@ -608,6 +810,84 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
                           {t.name} {t.age ? `(${t.age})` : ''} - PK: {t.pk}%, EM: {t.em} kkal, Ca: {t.ca}%, P: {t.p}%
                         </option>
                       ))}
+                    </select>
+                    <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[#006e2f] pointer-events-none text-[18px]">
+                      arrow_drop_down
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Selector Target dari Standar SNI jika Mode Standar SNI Aktif */}
+              {targetMode === 'sni' && (
+                <div className="bg-[#eff4ff]/80 p-3 rounded-[16px] border border-[#d9e3f6] flex flex-col gap-2 animate-fadeIn">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[12px] text-[#121c2a] flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[#006e2f] text-[16px]">tune</span>
+                      Pilih Fase Standar SNI ({livestock === 'broiler' ? 'Broiler' : 'Layer'}):
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <select
+                      value={detectedPhase}
+                      onChange={(e) => {
+                        const phaseName = e.target.value;
+                        if (phaseName.includes('Broiler Starter')) {
+                          setLivestock('broiler');
+                          setAgeUnit('minggu');
+                          setAgeValue(2);
+                        } else if (phaseName.includes('Broiler Grower')) {
+                          setLivestock('broiler');
+                          setAgeUnit('minggu');
+                          setAgeValue(3);
+                        } else if (phaseName.includes('Broiler Finisher')) {
+                          setLivestock('broiler');
+                          setAgeUnit('minggu');
+                          setAgeValue(5);
+                        } else if (phaseName.includes('Layer Starter')) {
+                          setLivestock('layer');
+                          setAgeUnit('minggu');
+                          setAgeValue(4);
+                        } else if (phaseName.includes('Layer Grower')) {
+                          setLivestock('layer');
+                          setAgeUnit('minggu');
+                          setAgeValue(8);
+                        } else if (phaseName.includes('Layer Developer')) {
+                          setLivestock('layer');
+                          setAgeUnit('minggu');
+                          setAgeValue(12);
+                        } else if (phaseName.includes('Layer Pre-Layer')) {
+                          setLivestock('layer');
+                          setAgeUnit('minggu');
+                          setAgeValue(16);
+                        } else if (phaseName.includes('Layer-1')) {
+                          setLivestock('layer');
+                          setAgeUnit('minggu');
+                          setAgeValue(25);
+                        } else if (phaseName.includes('Layer-2')) {
+                          setLivestock('layer');
+                          setAgeUnit('minggu');
+                          setAgeValue(50);
+                        }
+                      }}
+                      className="w-full px-3.5 py-2 pr-8 rounded-[12px] bg-white border border-[#d9e3f6] text-[12px] font-bold text-[#121c2a] outline-none focus:ring-2 focus:ring-[#006e2f] cursor-pointer appearance-none shadow-2xs"
+                    >
+                      {livestock === 'broiler' ? (
+                        <>
+                          <option value="Broiler Starter (0–14 Hari)">Broiler Starter (0 - 2 Minggu / 0 - 14 Hari) - PK: 21%, EM: 2900</option>
+                          <option value="Broiler Grower (15–28 Hari)">Broiler Grower (3 - 4 Minggu / 15 - 28 Hari) - PK: 19%, EM: 2950</option>
+                          <option value="Broiler Finisher (29–Panen)">Broiler Finisher (&gt; 4 Minggu / 29 - Panen) - PK: 18%, EM: 3050</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="Layer Starter (0–5 Minggu)">Layer Starter (0 - 5 Minggu) - PK: 20.5%, EM: 2950</option>
+                          <option value="Layer Grower (6–10 Minggu)">Layer Grower (6 - 10 Minggu) - PK: 19.0%, EM: 2850</option>
+                          <option value="Layer Developer (11–15 Minggu)">Layer Developer (11 - 15 Minggu) - PK: 16.4%, EM: 2700</option>
+                          <option value="Layer Pre-Layer (16–18 Minggu)">Layer Pre-Layer (16 - 18 Minggu) - PK: 16.8%, EM: 2700</option>
+                          <option value="Layer-1 (18–45 Minggu)">Layer-1 (18 - 45 Minggu) - PK: 17.5%, EM: 2750</option>
+                          <option value="Layer-2 (45–80 Minggu)">Layer-2 (45 - 80 Minggu) - PK: 17.0%, EM: 2750</option>
+                        </>
+                      )}
                     </select>
                     <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[#006e2f] pointer-events-none text-[18px]">
                       arrow_drop_down
@@ -627,12 +907,14 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
                       Acuan Rujukan Formula
                     </span>
                     <span className="font-bold text-[12px] text-[#121c2a]">
-                      Template Spek CSV • {detectedPhase}
+                      {targetMode === 'preset'
+                        ? `Target Preset • ${activeSelectedTarget?.name || detectedPhase}`
+                        : `Template Spek SNI • ${detectedPhase}`}
                     </span>
                   </div>
                 </div>
                 <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#7cf994]/40 text-[#007230] text-[10px] font-bold border border-emerald-200">
-                  Sesuai Umur
+                  Sesuai Umur ({ageUnit === 'hari' ? `${ageValue} Hari` : `${ageValue} Minggu`})
                 </span>
               </div>
 
@@ -654,7 +936,7 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
                     </div>
                   </div>
                   <span className="font-metric-display text-[16px] font-bold text-[#121c2a]">
-                    {currentSpek.pk}
+                    {activeSelectedTarget && activeSelectedTarget.pk > 0 ? `${activeSelectedTarget.pk}%` : currentSpek.pk}
                   </span>
                 </div>
 
@@ -674,7 +956,7 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
                     </div>
                   </div>
                   <span className="font-metric-display text-[16px] font-bold text-[#121c2a]">
-                    {currentSpek.em}
+                    {activeSelectedTarget && activeSelectedTarget.em > 0 ? `${activeSelectedTarget.em.toLocaleString('id-ID')} kkal` : currentSpek.em}
                   </span>
                 </div>
 
@@ -694,7 +976,7 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
                     </div>
                   </div>
                   <span className="font-metric-display text-[16px] font-bold text-[#121c2a]">
-                    {currentSpek.ca}
+                    {activeSelectedTarget && activeSelectedTarget.ca > 0 ? `${activeSelectedTarget.ca}%` : currentSpek.ca}
                   </span>
                 </div>
 
@@ -714,7 +996,7 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
                     </div>
                   </div>
                   <span className="font-metric-display text-[16px] font-bold text-[#121c2a]">
-                    {currentSpek.ap}
+                    {activeSelectedTarget && activeSelectedTarget.p > 0 ? `${activeSelectedTarget.p}%` : currentSpek.ap}
                   </span>
                 </div>
 
@@ -734,7 +1016,7 @@ export const WorkflowStep3Targets: React.FC<WorkflowStep3Props> = ({
                     </div>
                   </div>
                   <span className="font-metric-display text-[14px] font-bold text-[#121c2a]">
-                    Lys {currentSpek.lysine} • Met {currentSpek.met}
+                    Lys {activeSelectedTarget && activeSelectedTarget.lys > 0 ? `${activeSelectedTarget.lys}%` : currentSpek.lysine} • Met {activeSelectedTarget && activeSelectedTarget.met > 0 ? `${activeSelectedTarget.met}%` : currentSpek.met}
                   </span>
                 </div>
               </div>

@@ -193,15 +193,15 @@ export const PresetNutrisiScreen: React.FC<PresetNutrisiProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-headline-sm text-[16px] sm:text-[18px] font-bold text-[#121c2a] leading-tight">
-                  Katalog Template Spek Nutrisi
+                  Formula Ransum Tersimpan
                 </h1>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold hidden sm:inline-flex items-center gap-1">
-                  <span className="material-symbols-outlined text-[13px]">verified</span>
-                  Template CSV Speck
+                  <span className="material-symbols-outlined text-[13px]">bookmarks</span>
+                  Preset Formula
                 </span>
               </div>
               <p className="font-label-sm text-[11px] sm:text-[12px] text-[#6d7b6c]">
-                Standar Pakan Unggas Resmi ({presets.length} Formula Terdaftar)
+                Katalog Standar &amp; Preset Pakan Tersimpan ({presets.length} Formula)
               </p>
             </div>
           </div>

@@ -3,6 +3,7 @@ import type { HistoryFormulaItem, PresetItem } from '../types';
 import type { FarmConfig, KandangItem, SensorData, FeedScheduleItem } from '../api/farm';
 import { INITIAL_PRESETS } from '../data/mockData';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import type { DispenseHistoryItem } from '../hooks/useDispenseHistory';
 
 interface BerandaScreenProps {
   farmConfig?: FarmConfig;
@@ -11,6 +12,7 @@ interface BerandaScreenProps {
   schedule?: FeedScheduleItem[];
   history?: HistoryFormulaItem[];
   presets?: PresetItem[];
+  dispenseHistory?: DispenseHistoryItem[];
   onSelectPreset?: (preset: PresetItem) => void;
   onRepeatFormula?: (item: HistoryFormulaItem) => void;
   onDeleteHistory?: (id: string) => void;
@@ -24,6 +26,7 @@ interface BerandaScreenProps {
   onOpenHistory: () => void;
   onOpenAssistant: () => void;
   onViewLastFormula: (item?: HistoryFormulaItem) => void;
+  onOpenFormulaPage?: () => void;
 }
 
 export const BerandaScreen: React.FC<BerandaScreenProps> = ({
@@ -33,6 +36,7 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
   schedule,
   history,
   presets,
+  dispenseHistory = [],
   onSelectPreset,
   onRepeatFormula,
   onDeleteHistory,
@@ -45,7 +49,8 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
   onOpenStock,
   onOpenHistory,
   onOpenAssistant,
-  onViewLastFormula
+  onViewLastFormula,
+  onOpenFormulaPage
 }) => {
   const { isOnline } = useOnlineStatus();
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -56,6 +61,7 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
   };
 
   const lastFormula: HistoryFormulaItem | null = history && history.length > 0 ? history[0] : null;
+  const lastDispense: DispenseHistoryItem | null = dispenseHistory && dispenseHistory.length > 0 ? dispenseHistory[0] : null;
   const presetsList = presets && presets.length > 0 ? presets : INITIAL_PRESETS;
 
   const defaultKandang: KandangItem[] = [
@@ -77,33 +83,24 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
   const farmName = farmConfig?.farm_name || 'Peternakan Berkah Sejahtera';
   const iotStatus = farmConfig?.iot_status || 'terhubung';
 
-  // Formula yang sudah di-save pengguna (Nama, Kandang, Icon, & Periode Tanggal)
+  // Preset Formula yang Tersimpan: HANYA formula ransum yang benar-benar tersimpan (dari history, maks 5)
   const savedFormulasList = React.useMemo(() => {
-    if (history && history.length > 0) {
-      return history.slice(0, 6).map(h => {
-        const kandangMatch = h.batchInfo.match(/Kandang\s+[A-Za-z0-9]+/i);
-        const kandangStr = kandangMatch ? kandangMatch[0] : (h.batchInfo.includes('Kandang') ? h.batchInfo.split('(')[0].trim() : 'Kandang A');
-        const dateStr = h.timeStr || '7 Nov - 14 Nov 2026';
+    if (!history || history.length === 0) return [];
+    return history.slice(0, 5).map((item) => {
+      const kandangMatch = item.batchInfo?.match(/Kandang\s+[A-Z0-9]+/i);
+      const kandangStr = kandangMatch ? kandangMatch[0] : 'Kandang Mandiri';
 
-        return {
-          id: h.id,
-          title: h.title || 'Formula Pakan Mandiri',
-          kandang: kandangStr,
-          date: dateStr,
-          icon: h.icon || (h.title?.toLowerCase().includes('layer') ? 'egg' : 'pets'),
-          action: () => onViewLastFormula ? onViewLastFormula(h) : (onRepeatFormula ? onRepeatFormula(h) : undefined)
-        };
-      });
-    }
-    return presetsList.slice(0, 4).map((p, idx) => ({
-      id: p.id,
-      title: p.title,
-      kandang: p.phase?.includes('Kandang') ? p.phase : `Kandang ${String.fromCharCode(65 + (idx % 3))}`,
-      date: `7 Nov - 14 Nov 2026`,
-      icon: p.icon || (p.category === 'layer' ? 'egg' : 'pets'),
-      action: () => onSelectPreset ? onSelectPreset(p) : onOpenTargets()
-    }));
-  }, [history, presetsList, onViewLastFormula, onRepeatFormula, onSelectPreset, onOpenTargets]);
+      return {
+        id: item.id,
+        title: item.title,
+        kandang: kandangStr,
+        date: item.timeStr || 'Tersimpan',
+        icon: item.icon || (item.title.toLowerCase().includes('layer') ? 'egg' : 'grain'),
+        action: () => onViewLastFormula ? onViewLastFormula(item) : (onOpenFormulaPage ? onOpenFormulaPage() : undefined),
+        raw: item
+      };
+    });
+  }, [history, onViewLastFormula, onOpenFormulaPage]);
 
   return (
     <div className="flex-1 min-h-0 w-full overflow-y-auto phone-scrollbar px-4 sm:px-6 lg:px-8 pb-24 md:pb-12 pt-3 flex flex-col overscroll-contain">
@@ -154,15 +151,9 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
 
             <div className="relative z-10 flex items-start justify-between">
               <div>
-                <span className="font-label-sm text-[11px] uppercase tracking-wider text-[#d4ffe0] bg-[#004b1e]/40 px-2.5 py-1 rounded-full border border-white/10 font-bold backdrop-blur-xs">
-                  Sistem Optimasi Ransum SNI
-                </span>
-                <h2 className="font-headline-lg-mobile text-[22px] sm:text-[26px] font-extrabold mt-2 leading-tight">
+                <h2 className="font-headline-lg-mobile text-[22px] sm:text-[26px] font-extrabold leading-tight">
                   Formulasi Presisi Pakan Unggas
                 </h2>
-                <p className="font-body-sm text-[12px] sm:text-[13px] text-white/80 mt-1 max-w-sm">
-                  Kalkulasi biaya termurah berbasis Linear Programming dengan nutrisi SNI 2024.
-                </p>
               </div>
 
               <div className="hidden sm:flex flex-col items-end">
@@ -196,7 +187,7 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
               <span className="font-label-sm text-[11px] text-[#006e2f] font-semibold">Semua Alat Lengkap</span>
             </div>
 
-            <div className="grid grid-cols-4 sm:grid-cols-7 gap-y-4 gap-x-2.5 sm:gap-x-3">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-y-4 gap-x-2.5 sm:gap-x-3">
               {/* 1. Harga Pasar (Input Harga Pakan Jadi) */}
               <button
                 onClick={onOpenMarketPriceModal || onOpenPrices}
@@ -223,32 +214,23 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
                 </span>
               </button>
 
-              {/* 3. Formula */}
-              <button
-                onClick={onStartFormulation}
-                className="flex flex-col items-center gap-1.5 text-center group active:scale-95 transition-transform"
-              >
-                <div className="w-14 h-14 rounded-[20px] bg-[#7cf994]/30 flex items-center justify-center text-[#006e2f] group-hover:bg-[#7cf994]/50 group-hover:scale-105 transition-all shadow-xs border border-[#7cf994]/40">
-                  <span className="material-symbols-outlined text-[28px]">calculate</span>
-                </div>
-                <span className="font-label-md text-[12px] text-[#121c2a] font-semibold truncate w-full">Formula</span>
-              </button>
-
-              {/* 4. Dispense */}
+              {/* 3. Dispense */}
               <button
                 onClick={onOpenDispense}
                 className="flex flex-col items-center gap-1.5 text-center group active:scale-95 transition-transform"
+                title="Dispense Pakan Otomatis"
               >
                 <div className="w-14 h-14 rounded-[20px] bg-[#7cf994]/30 flex items-center justify-center text-[#006e2f] group-hover:bg-[#7cf994]/50 group-hover:scale-105 transition-all shadow-xs border border-[#7cf994]/40">
-                  <span className="material-symbols-outlined text-[28px]">tune</span>
+                  <span className="material-symbols-outlined text-[28px]">precision_manufacturing</span>
                 </div>
                 <span className="font-label-md text-[12px] text-[#121c2a] font-semibold truncate w-full">Dispense</span>
               </button>
 
-              {/* 5. Stok */}
+              {/* 4. Stok */}
               <button
                 onClick={onOpenStock}
                 className="flex flex-col items-center gap-1.5 text-center group active:scale-95 transition-transform"
+                title="Kelola Stok Bahan Baku Gudang"
               >
                 <div className="w-14 h-14 rounded-[20px] bg-[#7cf994]/30 flex items-center justify-center text-[#006e2f] group-hover:bg-[#7cf994]/50 group-hover:scale-105 transition-all shadow-xs border border-[#7cf994]/40">
                   <span className="material-symbols-outlined text-[28px]">inventory_2</span>
@@ -256,10 +238,11 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
                 <span className="font-label-md text-[12px] text-[#121c2a] font-semibold truncate w-full">Stok</span>
               </button>
 
-              {/* 6. Riwayat */}
+              {/* 5. Riwayat */}
               <button
                 onClick={onOpenHistory}
                 className="flex flex-col items-center gap-1.5 text-center group active:scale-95 transition-transform"
+                title="Log Riwayat Batch & Produksi Ransum"
               >
                 <div className="w-14 h-14 rounded-[20px] bg-[#7cf994]/30 flex items-center justify-center text-[#006e2f] group-hover:bg-[#7cf994]/50 group-hover:scale-105 transition-all shadow-xs border border-[#7cf994]/40">
                   <span className="material-symbols-outlined text-[28px]">history</span>
@@ -267,7 +250,7 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
                 <span className="font-label-md text-[12px] text-[#121c2a] font-semibold truncate w-full">Riwayat</span>
               </button>
 
-              {/* 7. Asisten AI */}
+              {/* 6. Asisten AI */}
               <button
                 onClick={() => {
                   if (!isOnline) {
@@ -286,9 +269,9 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
                   <span className="material-symbols-outlined text-[28px]" style={{ fontVariationSettings: "'FILL' 1" }}>
                     psychology
                   </span>
-                  <span className="absolute top-1.5 right-1.5 flex h-3 w-3">
-                    <span className={`relative inline-flex rounded-full h-3 w-3 ${!isOnline ? 'bg-amber-500' : 'bg-[#ef9900]'}`}></span>
-                  </span>
+                  {!isOnline && (
+                    <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white"></span>
+                  )}
                 </div>
                 <div className="flex flex-col items-center">
                   <span className="font-label-md text-[12px] text-[#121c2a] font-semibold truncate w-full">Asisten AI</span>
@@ -451,42 +434,102 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
             )}
           </section>
 
-          {/* 8. Kandang & Populasi Ayam Aktif (Dynamic from kandang) */}
+          {/* 8. Dispense Terakhir yang Digunakan */}
           <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between px-0.5">
-              <h3 className="font-headline-sm text-[16px] text-[#121c2a] font-bold">Kandang &amp; Populasi Ternak</h3>
-              <span className="font-label-sm text-[11px] text-[#006e2f] font-semibold">Total {totalPopulasi.toLocaleString('id-ID')} Ekor</span>
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#006e2f] text-[20px]">precision_manufacturing</span>
+                <h3 className="font-headline-sm text-[16px] text-[#121c2a] font-bold">Dispense Terakhir</h3>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenDispense}
+                className="font-label-sm text-[12px] text-[#006e2f] font-bold hover:underline cursor-pointer"
+              >
+                Buka Dispenser
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {activeKandang.map((k) => (
-                <div key={k.id} className="bg-white rounded-[22px] p-4 shadow-xs border border-[#e5e7eb] flex flex-col gap-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-[#006e2f] text-[20px]">roofing</span>
-                      <span className="font-label-md text-[14px] font-bold text-[#121c2a]">{k.nama}</span>
+            {lastDispense ? (
+              <div className="bg-white rounded-[24px] p-4 sm:p-5 shadow-xs border border-[#e5e7eb] flex flex-col gap-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-[16px] bg-[#7cf994]/25 text-[#006e2f] flex items-center justify-center shrink-0 border border-[#7cf994]/30">
+                      <span className="material-symbols-outlined text-[24px]">precision_manufacturing</span>
                     </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#7cf994]/40 text-[#007230] text-[11px] font-bold">
-                      {k.fase}
+                    <div className="flex flex-col min-w-0">
+                      <h4 className="font-title-md text-[15px] font-bold text-[#121c2a] truncate">
+                        {lastDispense.batchName}
+                      </h4>
+                      <p className="font-body-sm text-[12px] text-[#6d7b6c] flex items-center gap-1">
+                        <span className="material-symbols-outlined text-[13px]">schedule</span>
+                        <span>{lastDispense.dateStr}</span>
+                        {lastDispense.kandang && <span>• {lastDispense.kandang}</span>}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#7cf994]/40 text-[#007230] text-[11px] font-bold border border-[#7cf994] flex items-center gap-1 shrink-0">
+                    <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+                    <span>Selesai Ditimbang</span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 bg-[#eff4ff] p-3 rounded-[16px] border border-[#d9e3f6]">
+                  <div className="flex flex-col">
+                    <span className="text-[11px] text-[#6d7b6c] font-medium">Total Bobot Batch</span>
+                    <span className="text-[15px] font-bold text-[#121c2a]">{lastDispense.totalKg} kg</span>
+                  </div>
+                  <div className="flex flex-col border-l border-[#d9e3f6] pl-3">
+                    <span className="text-[11px] text-[#6d7b6c] font-medium">Status Dispenser</span>
+                    <span className="text-[13px] font-bold text-[#006e2f] flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-[#22c55e]"></span>
+                      <span>ESP32 Terhubung</span>
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1 bg-[#eff4ff] p-3 rounded-[16px] border border-[#e6eeff] text-center">
-                    <div className="flex flex-col items-center justify-center px-1">
-                      <span className="text-[#6d7b6c] text-[11px] font-medium">Populasi</span>
-                      <span className="font-bold text-[14px] text-[#121c2a] mt-0.5">{k.populasi.toLocaleString('id-ID')} Ekor</span>
-                    </div>
-                    <div className="flex flex-col items-center justify-center px-1 border-x border-[#d9e3f6]">
-                      <span className="text-[#6d7b6c] text-[11px] font-medium">Umur Ayam</span>
-                      <span className="font-bold text-[14px] text-[#121c2a] mt-0.5">{k.umurHari} Hari</span>
-                    </div>
-                    <div className="flex flex-col items-center justify-center px-1">
-                      <span className="text-[#6d7b6c] text-[11px] font-medium">Bobot Rata-rata</span>
-                      <span className="font-bold text-[14px] text-[#006e2f] mt-0.5">{k.bobotRataKg} kg</span>
-                    </div>
-                  </div>
                 </div>
-              ))}
-            </div>
+
+                {lastDispense.ingredientsSummary && lastDispense.ingredientsSummary.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {lastDispense.ingredientsSummary.slice(0, 5).map((ing, i) => (
+                      <span key={i} className="px-2.5 py-0.5 rounded-full bg-slate-50 text-slate-700 text-[11px] font-medium border border-slate-200">
+                        {ing}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="pt-2 flex items-center justify-between border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={onOpenDispense}
+                    className="inline-flex items-center gap-1 text-[#006e2f] font-bold text-[12px] hover:gap-2 transition-all cursor-pointer"
+                  >
+                    <span>Buka Kontrol Dispense</span>
+                    <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white rounded-[24px] p-6 shadow-xs border border-[#e5e7eb] flex flex-col items-center justify-center text-center gap-2.5">
+                <div className="w-12 h-12 rounded-full bg-[#eff4ff] text-[#006e2f] flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[26px]">precision_manufacturing</span>
+                </div>
+                <div>
+                  <h4 className="font-title-md text-[15px] text-[#121c2a] font-bold">Belum Ada Aktivitas Dispense</h4>
+                  <p className="font-body-sm text-[12px] text-[#6d7b6c] mt-0.5 max-w-sm">
+                    Setelah formula ransum selesai diracik, kirim adonan pakan ke dispenser IoT untuk penimbangan otomatis.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenDispense}
+                  className="mt-1 h-9 px-4 rounded-full bg-[#eff4ff] hover:bg-[#7cf994]/40 text-[#006e2f] font-label-md text-[12px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[16px]">tune</span>
+                  <span>Buka Halaman Dispense</span>
+                </button>
+              </div>
+            )}
           </section>
         </div>
 
@@ -519,96 +562,74 @@ export const BerandaScreen: React.FC<BerandaScreenProps> = ({
               </div>
               <button
                 type="button"
-                onClick={onOpenTargets}
+                onClick={onOpenFormulaPage || onOpenTargets}
                 className="font-label-sm text-[12px] text-[#006e2f] font-bold hover:underline cursor-pointer"
               >
-                Lihat Semua ({savedFormulasList.length})
+                Lihat Semua ({history?.length || 0})
               </button>
             </div>
 
-            <div className="flex flex-col gap-2.5">
-              {savedFormulasList.map((formula) => (
-                <div
-                  key={formula.id}
-                  onClick={formula.action}
-                  className="rounded-[18px] bg-white p-3.5 flex items-center justify-between gap-3 shadow-xs border border-[#e5e7eb] hover:border-[#22c55e] hover:shadow-sm transition-all cursor-pointer group"
-                >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    {/* Icon */}
-                    <div className="w-10 h-10 rounded-[14px] bg-[#7cf994]/25 text-[#006e2f] flex items-center justify-center shrink-0 group-hover:bg-[#006e2f] group-hover:text-white transition-colors border border-[#7cf994]/30 shadow-2xs">
-                      <span className="material-symbols-outlined text-[22px]">{formula.icon}</span>
-                    </div>
+            {savedFormulasList.length > 0 ? (
+              <div className="flex flex-col gap-2.5">
+                {savedFormulasList.map((formula) => (
+                  <div
+                    key={formula.id}
+                    onClick={formula.action}
+                    className="rounded-[18px] bg-white p-3.5 flex items-center justify-between gap-3 shadow-xs border border-[#e5e7eb] hover:border-[#22c55e] hover:shadow-sm transition-all cursor-pointer group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      {/* Icon */}
+                      <div className="w-10 h-10 rounded-[14px] bg-[#7cf994]/25 text-[#006e2f] flex items-center justify-center shrink-0 group-hover:bg-[#006e2f] group-hover:text-white transition-colors border border-[#7cf994]/30 shadow-2xs">
+                        <span className="material-symbols-outlined text-[22px]">{formula.icon}</span>
+                      </div>
 
-                    {/* Meta: Nama Formula, Kandang, & Tanggal */}
-                    <div className="min-w-0 flex-1 flex flex-col gap-1">
-                      <h4 className="text-[13px] font-bold text-[#121c2a] truncate group-hover:text-[#006e2f] transition-colors leading-tight" title={formula.title}>
-                        {formula.title}
-                      </h4>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {formula.kandang && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#eff4ff] text-[#006e2f] font-bold text-[10px] border border-[#e6eeff] shrink-0">
-                            <span className="material-symbols-outlined text-[12px]">roofing</span>
-                            <span>{formula.kandang}</span>
+                      {/* Meta: Nama Formula, Kandang, & Tanggal */}
+                      <div className="min-w-0 flex-1 flex flex-col gap-1">
+                        <h4 className="text-[13px] font-bold text-[#121c2a] truncate group-hover:text-[#006e2f] transition-colors leading-tight" title={formula.title}>
+                          {formula.title}
+                        </h4>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {formula.kandang && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#eff4ff] text-[#006e2f] font-bold text-[10px] border border-[#e6eeff] shrink-0">
+                              <span className="material-symbols-outlined text-[12px]">roofing</span>
+                              <span>{formula.kandang}</span>
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 text-[11px] text-[#6d7b6c] whitespace-nowrap">
+                            <span className="material-symbols-outlined text-[13px] text-[#6d7b6c]">calendar_today</span>
+                            <span>{formula.date}</span>
                           </span>
-                        )}
-                        <span className="inline-flex items-center gap-1 text-[11px] text-[#6d7b6c] whitespace-nowrap">
-                          <span className="material-symbols-outlined text-[13px] text-[#6d7b6c]">calendar_today</span>
-                          <span>{formula.date}</span>
-                        </span>
+                        </div>
                       </div>
                     </div>
+
+                    <span className="material-symbols-outlined text-slate-300 group-hover:text-[#006e2f] group-hover:translate-x-1 transition-all text-[20px] shrink-0">
+                      chevron_right
+                    </span>
                   </div>
-
-                  <span className="material-symbols-outlined text-slate-300 group-hover:text-[#006e2f] group-hover:translate-x-1 transition-all text-[20px] shrink-0">
-                    chevron_right
-                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-[20px] bg-white p-5 shadow-xs border border-[#e5e7eb] flex flex-col items-center justify-center text-center gap-2.5">
+                <div className="w-11 h-11 rounded-full bg-[#eff4ff] text-[#006e2f] flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[22px]">bookmarks</span>
                 </div>
-              ))}
-            </div>
-          </section>
-
-          {/* 7. Jadwal Pemberian Pakan Hari Ini (Dynamic Feed Schedule Timeline) */}
-          <section className="flex flex-col gap-3">
-            <div className="flex items-center justify-between px-0.5">
-              <h3 className="font-headline-sm text-[16px] text-[#121c2a] font-bold">Jadwal Pemberian Pakan Hari Ini</h3>
-              <span className="font-label-sm text-[11px] text-[#6d7b6c]">{activeSchedule.length} Sesi / Hari</span>
-            </div>
-
-            <div className="bg-white rounded-[24px] p-4 shadow-xs border border-[#e5e7eb] flex flex-col gap-3">
-              {activeSchedule.map((s, idx) => (
-                <div
-                  key={s.id}
-                  className={`flex items-center justify-between pb-2.5 ${
-                    idx < activeSchedule.length - 1 ? 'border-b border-slate-100' : ''
-                  }`}
+                <div>
+                  <h4 className="font-title-md text-[14px] text-[#121c2a] font-bold">Belum Ada Preset Formula</h4>
+                  <p className="font-body-sm text-[11px] text-[#6d7b6c] mt-0.5 max-w-xs">
+                    Formula ransum yang Anda racik dan simpan akan muncul di sini.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onStartFormulation}
+                  className="mt-1 h-8 px-4 rounded-full bg-[#eff4ff] hover:bg-[#7cf994]/40 text-[#006e2f] font-label-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer"
                 >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-[12px] ${
-                        s.status === 'selesai'
-                          ? 'bg-[#7cf994]/40 text-[#007230]'
-                          : 'bg-[#eff4ff] text-[#006e2f] border border-[#e6eeff]'
-                      }`}
-                    >
-                      {s.jam}
-                    </div>
-                    <div>
-                      <p className="font-label-md text-[13px] font-bold text-[#121c2a]">{s.label}</p>
-                      <p className="font-body-sm text-[11px] text-[#6d7b6c]">{s.notes}</p>
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full font-label-sm text-[10px] font-bold ${
-                      s.status === 'selesai'
-                        ? 'bg-[#7cf994]/40 text-[#007230]'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {s.status === 'selesai' ? 'Selesai' : 'Standby'}
-                  </span>
-                </div>
-              ))}
-            </div>
+                  <span className="material-symbols-outlined text-[15px]">add</span>
+                  <span>Racik Formula</span>
+                </button>
+              </div>
+            )}
           </section>
         </div>
       </div>

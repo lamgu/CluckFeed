@@ -32,6 +32,7 @@ export interface EditableIngredientRow {
 
 export interface TambahPresetBahanScreenProps {
   onBack: () => void;
+  initialIngredients?: Ingredient[];
   onGoToStep2?: (ingredients: Ingredient[]) => void;
   onSaveSuccess?: () => void;
   onAddIngredientToMaster?: (data: Omit<Ingredient, 'id'>) => Promise<Ingredient>;
@@ -61,8 +62,35 @@ const createEmptyRow = (idNumber: number): EditableIngredientRow => ({
   isAiFilled: false
 });
 
+const convertIngredientsToRows = (ings: Ingredient[]): EditableIngredientRow[] => {
+  return ings.map((ing, idx) => ({
+    id: ing.id || `row-${idx + 1}-${Date.now()}`,
+    name: ing.name,
+    category: (['energi', 'protein', 'mineral', 'aditif'].includes(ing.category) ? ing.category : 'energi') as any,
+    defaultPrice: Number(ing.currentPrice || ing.defaultPrice) || 5000,
+    protein: ing.protein !== undefined ? String(ing.protein) : '',
+    energy: ing.energy !== undefined ? String(ing.energy) : '',
+    calcium: ing.calcium !== undefined ? String(ing.calcium) : '',
+    phosphorus: ing.phosphorus !== undefined ? String(ing.phosphorus) : '',
+    fat: ing.fat !== undefined ? String(ing.fat) : '',
+    fiber: ing.fiber !== undefined ? String(ing.fiber) : '',
+    pati: ing.pati !== undefined ? String(ing.pati) : '',
+    moisture: ing.moisture !== undefined ? String(ing.moisture) : '12',
+    dryMatter: ing.dryMatter !== undefined ? String(ing.dryMatter) : '88',
+    ash: ing.ash !== undefined ? String(ing.ash) : '4',
+    sodium: ing.sodium !== undefined ? String(ing.sodium) : '0.02',
+    chloride: ing.chloride !== undefined ? String(ing.chloride) : '0.05',
+    lysine: ing.lysine !== undefined ? String(ing.lysine) : '',
+    methionine: ing.methionine !== undefined ? String(ing.methionine) : '',
+    threonine: ing.threonine !== undefined ? String(ing.threonine) : '',
+    tryptophan: ing.tryptophan !== undefined ? String(ing.tryptophan) : '',
+    isAiFilled: Boolean(ing.isAiFilled)
+  }));
+};
+
 export const TambahPresetBahanScreen: React.FC<TambahPresetBahanScreenProps> = ({
   onBack,
+  initialIngredients,
   onGoToStep2,
   onSaveSuccess,
   onAddIngredientToMaster
@@ -70,7 +98,19 @@ export const TambahPresetBahanScreen: React.FC<TambahPresetBahanScreenProps> = (
   const { isOnline } = useOnlineStatus();
   const [presetName, setPresetName] = useState('Preset Mandiri Peternakan');
   const [presetDesc, setPresetDesc] = useState('Matriks bahan baku racikan mandiri dengan nutrisi lab');
-  const [rows, setRows] = useState<EditableIngredientRow[]>([createEmptyRow(1)]);
+  const [rows, setRows] = useState<EditableIngredientRow[]>(() => {
+    if (initialIngredients && initialIngredients.length > 0) {
+      return convertIngredientsToRows(initialIngredients);
+    }
+    return [createEmptyRow(1)];
+  });
+
+  // Sinkronisasi jika initialIngredients diperbarui (misal penambahan bahan rekomendasi AI dari Tahap 2)
+  React.useEffect(() => {
+    if (initialIngredients && initialIngredients.length > 0) {
+      setRows(convertIngredientsToRows(initialIngredients));
+    }
+  }, [initialIngredients]);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -274,7 +314,7 @@ export const TambahPresetBahanScreen: React.FC<TambahPresetBahanScreenProps> = (
   // Konversi rows ke Ingredient[]
   const convertRowsToIngredients = (): Ingredient[] => {
     return rows.map((r, idx) => ({
-      id: `custom-ing-${Date.now()}-${idx}`,
+      id: r.id || `custom-ing-${Date.now()}-${idx}`,
       name: r.name.trim(),
       subname: `Bahan Kustom • ${r.category.toUpperCase()}`,
       category: r.category,
@@ -406,6 +446,28 @@ export const TambahPresetBahanScreen: React.FC<TambahPresetBahanScreenProps> = (
         {/* Offline AI Warning Notice */}
         {!isOnline && (
           <OfflineAiNotice message="Offline: tidak dapat menggunakan fitur AI" />
+        )}
+
+        {/* Banner Sinkronisasi Rekomendasi Bahan dari Tahap 2 */}
+        {initialIngredients && initialIngredients.length > 1 && (
+          <div className="p-3.5 rounded-[16px] bg-emerald-50 border border-emerald-200 text-emerald-900 text-[12px] flex items-center justify-between gap-3 animate-fadeIn">
+            <div className="flex items-center gap-2.5">
+              <span className="material-symbols-outlined text-[20px] text-[#006e2f] shrink-0">check_circle</span>
+              <div>
+                <strong className="font-bold block text-[#006e2f]">Bahan Rekomendasi AI Berhasil Ditambahkan</strong>
+                <span className="text-[11px] text-emerald-800">
+                  Silakan sesuaikan harga (Rp/kg) atau ubah nama bahan sesuai kondisi pasar Anda, lalu klik tombol <b>Lanjut ke Tahap 2: Pemenuhan Target</b> di bawah.
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleGoToStep2}
+              className="px-3.5 py-1.5 rounded-full bg-[#006e2f] hover:bg-[#005524] text-white font-bold text-[11px] shrink-0 shadow-2xs transition-all active:scale-95 cursor-pointer"
+            >
+              Lanjut ke Tahap 2 →
+            </button>
+          </div>
         )}
 
         {/* AI Helper Banner - Ringkas & Hemat Ruang agar Tabel Langsung Terlihat di Atas */}

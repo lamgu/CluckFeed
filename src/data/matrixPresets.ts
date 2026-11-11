@@ -17,10 +17,20 @@ export interface PresetTargetSpec {
   em: string;
   ca: string;
   p: string;
+  fat?: string;
+  fiber?: string;
+  pati?: string;
+  moisture?: string;
+  ash?: string;
+  sodium?: string;
+  chloride?: string;
   lys: string;
   met: string;
+  threonine?: string;
+  tryptophan?: string;
   note: string;
   customNutrientTargets?: Record<string, string>;
+  [key: string]: any;
 }
 
 export interface MatrixPreset {
@@ -56,8 +66,17 @@ export const BUILTIN_MATRIX_PRESETS: MatrixPreset[] = [
         em: '3.000 kkal/kg',
         ca: '0.90 - 1.10%',
         p: '0.40 - 0.60%',
-        lys: '1.10%',
-        met: '0.45%',
+        fat: '3.0 - 5.0%',
+        fiber: '4.0 - 5.0%',
+        pati: '37.0%',
+        moisture: '14.0%',
+        ash: '7.0 - 8.0%',
+        sodium: '0.18%',
+        chloride: '0.20%',
+        lys: '1.10 - 1.20%',
+        met: '0.45 - 0.50%',
+        threonine: '0.80 - 0.85%',
+        tryptophan: '0.20 - 0.22%',
         note: 'Fase pertumbuhan awal dengan kebutuhan protein & energi prima.'
       },
       {
@@ -68,8 +87,17 @@ export const BUILTIN_MATRIX_PRESETS: MatrixPreset[] = [
         em: '3.100 kkal/kg',
         ca: '0.85 - 1.05%',
         p: '0.35 - 0.55%',
-        lys: '0.95%',
-        met: '0.38%',
+        fat: '3.0 - 5.5%',
+        fiber: '5.0 - 5.5%',
+        pati: '36.0%',
+        moisture: '14.0%',
+        ash: '7.0 - 8.0%',
+        sodium: '0.18%',
+        chloride: '0.20%',
+        lys: '0.95 - 1.05%',
+        met: '0.38 - 0.42%',
+        threonine: '0.72 - 0.78%',
+        tryptophan: '0.19 - 0.20%',
         note: 'Fase penggemukan akhir dengan energi metabolis tinggi.'
       },
       {
@@ -80,8 +108,17 @@ export const BUILTIN_MATRIX_PRESETS: MatrixPreset[] = [
         em: '2.800 kkal/kg',
         ca: '0.90 - 1.10%',
         p: '0.40 - 0.60%',
-        lys: '0.90%',
-        met: '0.35%',
+        fat: '3.0 - 4.5%',
+        fiber: '5.5 - 6.5%',
+        pati: '35.0%',
+        moisture: '14.0%',
+        ash: '7.0 - 8.0%',
+        sodium: '0.18%',
+        chloride: '0.20%',
+        lys: '0.90 - 0.95%',
+        met: '0.35 - 0.40%',
+        threonine: '0.70 - 0.75%',
+        tryptophan: '0.18 - 0.20%',
         note: 'Fase starter pullet ayam petelur untuk rangka tubuh ideal.'
       },
       {
@@ -92,8 +129,17 @@ export const BUILTIN_MATRIX_PRESETS: MatrixPreset[] = [
         em: '2.750 kkal/kg',
         ca: '3.60 - 4.20%',
         p: '0.40 - 0.55%',
-        lys: '0.80%',
-        met: '0.35%',
+        fat: '3.0 - 5.0%',
+        fiber: '6.0 - 7.0%',
+        pati: '34.0%',
+        moisture: '14.0%',
+        ash: '10.0 - 12.0%',
+        sodium: '0.18%',
+        chloride: '0.20%',
+        lys: '0.80 - 0.85%',
+        met: '0.35 - 0.38%',
+        threonine: '0.65 - 0.70%',
+        tryptophan: '0.18 - 0.19%',
         note: 'Kebutuhan kalsium tinggi untuk pembentukan cangkang telur kuat.'
       }
     ]

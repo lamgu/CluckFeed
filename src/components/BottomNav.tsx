@@ -1,7 +1,7 @@
 import React from 'react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
-export type TabKey = 'beranda' | 'riwayat' | 'asisten-ai' | 'matrix' | 'profil';
+export type TabKey = 'beranda' | 'formula' | 'riwayat' | 'asisten-ai' | 'matrix' | 'profil';
 
 interface BottomNavProps {
   activeTab: TabKey;
@@ -12,7 +12,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
   const { isOnline } = useOnlineStatus();
   const tabs: { key: TabKey; label: string; icon: string }[] = [
     { key: 'beranda', label: 'Beranda', icon: 'home' },
-    { key: 'riwayat', label: 'Riwayat', icon: 'history' },
+    { key: 'formula', label: 'Formula', icon: 'calculate' },
     { key: 'matrix', label: 'Bahan & Target', icon: 'tune' },
     { key: 'asisten-ai', label: 'Asisten AI', icon: 'psychology' }
   ];

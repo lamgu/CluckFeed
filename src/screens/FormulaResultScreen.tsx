@@ -856,30 +856,43 @@ export const FormulaResultScreen: React.FC<FormulaResultProps> = ({
         </div>
       </div>
 
-      {/* Middle Layout: INDEPENDENT SCROLL FOR LEFT AND RIGHT COLUMNS */}
-      {/* Kolom Kiri dan Kolom Kanan scroll secara terpisah dan mandiri menggunakan mouse wheel tanpa saling mengganggu */}
-      <div className="flex-1 min-h-0 w-full overflow-hidden flex flex-col">
-        <div className="max-w-6xl mx-auto w-full h-full min-h-0 flex flex-col lg:flex-row gap-5 px-4 sm:px-6 lg:px-8 py-3 overflow-hidden">
+      {/* Middle Layout: RESPONSIVE SCROLL FOR MOBILE & INDEPENDENT SCROLL FOR DESKTOP */}
+      <div className="flex-1 min-h-0 w-full overflow-y-auto lg:overflow-hidden flex flex-col phone-scrollbar">
+        <div className="max-w-6xl mx-auto w-full lg:h-full min-h-0 flex flex-col lg:flex-row gap-5 px-4 sm:px-6 lg:px-8 py-3 pb-24 lg:pb-3">
           
           {/* ================= KOLOM KIRI (w-full lg:w-1/2) ================= */}
-          {/* Scrollable Mandiri (Independent Scroll) dengan wheel support tanpa drag manual */}
-          <div className="w-full lg:w-1/2 h-full min-h-0 overflow-y-auto overscroll-contain phone-scrollbar flex flex-col gap-4 pr-1 sm:pr-2 pb-8">
+          <div className="w-full lg:w-1/2 lg:h-full lg:min-h-0 lg:overflow-y-auto overscroll-contain phone-scrollbar flex flex-col gap-4 pr-0 sm:pr-1 lg:pr-2 pb-4 lg:pb-8">
             
-            {/* 1. Summary Green Highlight Card: Formula Layak */}
-            <section className="relative overflow-hidden rounded-[24px] bg-[#7cf994]/30 border border-[#7cf994]/60 p-4 sm:p-5 shadow-xs shrink-0">
+            {/* 1. Summary Highlight Card */}
+            <section className={`relative overflow-hidden rounded-[24px] p-4 sm:p-5 shadow-xs shrink-0 transition-colors ${
+              formulaData.isFeasible
+                ? 'bg-[#7cf994]/30 border border-[#7cf994]/60'
+                : 'bg-amber-50/80 border border-amber-300'
+            }`}>
               <div className="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-[#006e2f]/10 blur-2xl pointer-events-none"></div>
 
               <div className="flex items-start justify-between gap-2 relative z-10">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#006e2f] text-white shadow-xs">
-                  <span className="material-symbols-outlined text-[16px] text-[#6bff8f]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                    check_circle
-                  </span>
-                  <span className="font-label-md text-[12px] font-bold tracking-wide">
-                    Formula Layak
-                  </span>
-                </div>
+                {formulaData.isFeasible ? (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#006e2f] text-white shadow-xs">
+                    <span className="material-symbols-outlined text-[16px] text-[#6bff8f]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                      check_circle
+                    </span>
+                    <span className="font-label-md text-[12px] font-bold tracking-wide">
+                      Formula Layak
+                    </span>
+                  </div>
+                ) : (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-600 text-white shadow-xs">
+                    <span className="material-symbols-outlined text-[16px] text-amber-200" style={{ fontVariationSettings: "'FILL' 1" }}>
+                      warning
+                    </span>
+                    <span className="font-label-md text-[12px] font-bold tracking-wide">
+                      Perlu Penyesuaian Nutrisi
+                    </span>
+                  </div>
+                )}
                 <span className="font-label-sm text-[11px] text-[#3d4a3d] font-semibold bg-white/80 px-2.5 py-1 rounded-full border border-slate-200">
-                  Standar SNI {formulaData.livestock === 'broiler' ? 'Broiler' : 'Layer'}
+                  {formulaData.batchName || `Standar SNI ${formulaData.livestock === 'broiler' ? 'Broiler' : 'Layer'}`}
                 </span>
               </div>
 
@@ -1330,8 +1343,7 @@ export const FormulaResultScreen: React.FC<FormulaResultProps> = ({
           </div>
 
           {/* ================= KOLOM KANAN (w-full lg:w-1/2) ================= */}
-          {/* Scrollable Mandiri (Independent Scroll) dengan wheel support tanpa drag manual */}
-          <div className="w-full lg:w-1/2 h-full min-h-0 overflow-y-auto overscroll-contain phone-scrollbar flex flex-col gap-4 pr-1 sm:pr-2 pb-8">
+          <div className="w-full lg:w-1/2 lg:h-full lg:min-h-0 lg:overflow-y-auto overscroll-contain phone-scrollbar flex flex-col gap-4 pr-0 sm:pr-1 lg:pr-2 pb-4 lg:pb-8">
             
             {/* ================= CARD VISUALISASI DAMPAK PERUBAHAN SIGNIFIKAN (PERMINTAAN USER) ================= */}
             {rebalanceImpact && (() => {

@@ -168,22 +168,40 @@ export const BahanBakuTargetScreen: React.FC<BahanBakuTargetScreenProps> = ({
     if (preset.targetRows && preset.targetRows.length > 0) {
       initialTargets = preset.targetRows.map((r: any, idx: number) => ({
         id: r.id || `target-row-${idx}-${Date.now()}`,
-        phase: `${r.name} (${r.ageWeek || 'Umur Pakan'})`,
+        phase: r.name ? `${r.name} (${r.ageWeek || 'Umur Pakan'})` : `Target ${idx + 1}`,
         category: (r.category === 'layer' ? 'layer' : 'broiler') as any,
         standardBadge: preset.badge || 'Preset Mandiri',
-        pk: `${r.protein}%`,
-        em: `${r.energy} kkal/kg`,
-        ca: `${r.calcium}%`,
-        p: `${r.phosphorus}%`,
-        lys: `${r.lysine}%`,
-        met: `${r.methionine}%`,
-        note: `Target spesifikasi pakan ${r.name} (${r.ageWeek || ''})`,
+        pk: r.protein !== undefined ? `${r.protein}%` : '20.0%',
+        em: r.energy !== undefined ? `${r.energy} kkal/kg` : '2950 kkal/kg',
+        ca: r.calcium !== undefined ? `${r.calcium}%` : '0.90%',
+        p: r.phosphorus !== undefined ? `${r.phosphorus}%` : '0.40%',
+        fat: r.fat !== undefined ? `${r.fat}%` : '3.0%',
+        fiber: r.fiber !== undefined ? `${r.fiber}%` : '5.5%',
+        pati: r.pati !== undefined ? `${r.pati}%` : '36.0%',
+        moisture: r.moisture !== undefined ? `${r.moisture}%` : '14.0%',
+        ash: r.ash !== undefined ? `${r.ash}%` : '8.0%',
+        sodium: r.sodium !== undefined ? `${r.sodium}%` : '0.18%',
+        chloride: r.chloride !== undefined ? `${r.chloride}%` : '0.20%',
+        lys: r.lysine !== undefined ? `${r.lysine}%` : '1.10%',
+        met: r.methionine !== undefined ? `${r.methionine}%` : '0.45%',
+        threonine: r.threonine !== undefined ? `${r.threonine}%` : '0.78%',
+        tryptophan: r.tryptophan !== undefined ? `${r.tryptophan}%` : '0.20%',
+        note: `Target spesifikasi pakan ${r.name || ''}`,
         customNutrientTargets: r.customNutrientTargets || {}
       }));
     } else if (preset.targetSpecs && preset.targetSpecs.length > 0) {
       initialTargets = preset.targetSpecs.map((t: any, idx: number) => ({
         ...t,
         id: t.id || `target-spec-${idx}-${Date.now()}`,
+        fat: t.fat || '3.0 - 5.0%',
+        fiber: t.fiber || '5.0 - 6.0%',
+        pati: t.pati || '36.0 - 40.0%',
+        moisture: t.moisture || '12.0 - 14.0%',
+        ash: t.ash || '6.0 - 8.0%',
+        sodium: t.sodium || '0.15 - 0.25%',
+        chloride: t.chloride || '0.15 - 0.25%',
+        threonine: t.threonine || '0.75 - 0.85%',
+        tryptophan: t.tryptophan || '0.18 - 0.22%',
         customNutrientTargets: t.customNutrientTargets || {}
       }));
     } else {
@@ -197,8 +215,17 @@ export const BahanBakuTargetScreen: React.FC<BahanBakuTargetScreenProps> = ({
           em: '3.000 kkal/kg',
           ca: '0.90 - 1.10%',
           p: '0.40 - 0.60%',
-          lys: '1.10%',
-          met: '0.45%',
+          fat: '3.0 - 5.0%',
+          fiber: '4.0 - 5.0%',
+          pati: '37.0%',
+          moisture: '14.0%',
+          ash: '7.0 - 8.0%',
+          sodium: '0.18%',
+          chloride: '0.20%',
+          lys: '1.10 - 1.20%',
+          met: '0.45 - 0.50%',
+          threonine: '0.80 - 0.85%',
+          tryptophan: '0.20 - 0.22%',
           note: 'Fase pertumbuhan awal dengan kebutuhan protein & energi prima.',
           customNutrientTargets: {}
         },
@@ -211,8 +238,17 @@ export const BahanBakuTargetScreen: React.FC<BahanBakuTargetScreenProps> = ({
           em: '3.100 kkal/kg',
           ca: '0.85 - 1.05%',
           p: '0.35 - 0.55%',
-          lys: '0.95%',
-          met: '0.38%',
+          fat: '3.0 - 5.5%',
+          fiber: '5.0 - 5.5%',
+          pati: '36.0%',
+          moisture: '14.0%',
+          ash: '7.0 - 8.0%',
+          sodium: '0.18%',
+          chloride: '0.20%',
+          lys: '0.95 - 1.05%',
+          met: '0.38 - 0.42%',
+          threonine: '0.72 - 0.78%',
+          tryptophan: '0.19 - 0.20%',
           note: 'Fase penggemukan akhir dengan energi metabolis tinggi.',
           customNutrientTargets: {}
         }
@@ -547,8 +583,17 @@ export const BahanBakuTargetScreen: React.FC<BahanBakuTargetScreenProps> = ({
       em: '3.000 kkal/kg',
       ca: '0.90 - 1.10%',
       p: '0.40 - 0.60%',
+      fat: '3.0 - 5.0%',
+      fiber: '3.0 - 5.0%',
+      pati: '35.0%',
+      moisture: 'maks 12%',
+      ash: 'maks 7%',
+      sodium: '0.15 - 0.20%',
+      chloride: '0.15 - 0.25%',
       lys: '1.05%',
       met: '0.42%',
+      threonine: '0.70%',
+      tryptophan: '0.18%',
       note: 'Target spesifikasi nutrisi baru',
       customNutrientTargets: {}
     };
@@ -1648,8 +1693,8 @@ export const BahanBakuTargetScreen: React.FC<BahanBakuTargetScreenProps> = ({
                         {target.note}
                       </p>
 
-                      {/* Matriks Target Nutrisi */}
-                      <div className="grid grid-cols-3 gap-2 bg-[#f8f9ff] p-3 rounded-[16px] border border-[#e6eeff] text-[11px] font-mono">
+                      {/* Matriks Target Nutrisi Lengkap */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 bg-[#f8f9ff] p-3 rounded-[16px] border border-[#e6eeff] text-[11px] font-mono">
                         <div>
                           <span className="text-[10px] font-sans text-[#6d7b6c] block">Protein Kasar:</span>
                           <strong className="text-[#006e2f] text-[12px]">{target.pk}</strong>
@@ -1667,12 +1712,48 @@ export const BahanBakuTargetScreen: React.FC<BahanBakuTargetScreenProps> = ({
                           <strong className="text-[#121c2a] text-[12px]">{target.p}</strong>
                         </div>
                         <div>
+                          <span className="text-[10px] font-sans text-[#6d7b6c] block">Lemak:</span>
+                          <strong className="text-[#121c2a] text-[12px]">{target.fat || '-'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-sans text-[#6d7b6c] block">Serat:</span>
+                          <strong className="text-[#121c2a] text-[12px]">{target.fiber || '-'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-sans text-[#6d7b6c] block">Pati:</span>
+                          <strong className="text-[#121c2a] text-[12px]">{target.pati || '-'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-sans text-[#6d7b6c] block">Kadar Air:</span>
+                          <strong className="text-[#121c2a] text-[12px]">{target.moisture || '-'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-sans text-[#6d7b6c] block">Abu:</span>
+                          <strong className="text-[#121c2a] text-[12px]">{target.ash || '-'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-sans text-[#6d7b6c] block">Natrium (Na):</span>
+                          <strong className="text-[#121c2a] text-[12px]">{target.sodium || '-'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-sans text-[#6d7b6c] block">Klorida (Cl):</span>
+                          <strong className="text-[#121c2a] text-[12px]">{target.chloride || '-'}</strong>
+                        </div>
+                        <div>
                           <span className="text-[10px] font-sans text-[#6d7b6c] block">Lysine:</span>
                           <strong className="text-[#121c2a] text-[12px]">{target.lys}</strong>
                         </div>
                         <div>
                           <span className="text-[10px] font-sans text-[#6d7b6c] block">Methionine:</span>
                           <strong className="text-[#121c2a] text-[12px]">{target.met}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-sans text-[#6d7b6c] block">Threonine:</span>
+                          <strong className="text-[#121c2a] text-[12px]">{target.threonine || '-'}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-sans text-[#6d7b6c] block">Tryptophan:</span>
+                          <strong className="text-[#121c2a] text-[12px]">{target.tryptophan || '-'}</strong>
                         </div>
                       </div>
 
@@ -1729,8 +1810,17 @@ export const BahanBakuTargetScreen: React.FC<BahanBakuTargetScreenProps> = ({
                         <th className="py-3 px-3 min-w-[115px] text-right bg-emerald-50 text-[#006e2f]">EM (kkal/kg)</th>
                         <th className="py-3 px-3 min-w-[100px] text-right bg-emerald-50 text-[#006e2f]">Ca (%)</th>
                         <th className="py-3 px-3 min-w-[100px] text-right bg-emerald-50 text-[#006e2f]">P (%)</th>
-                        <th className="py-3 px-3 min-w-[90px] text-right">Lysine (%)</th>
-                        <th className="py-3 px-3 min-w-[100px] text-right">Methionine (%)</th>
+                        <th className="py-3 px-3 min-w-[95px] text-right text-slate-700">Lemak (%)</th>
+                        <th className="py-3 px-3 min-w-[95px] text-right text-slate-700">Serat (%)</th>
+                        <th className="py-3 px-3 min-w-[90px] text-right text-slate-700">Pati (%)</th>
+                        <th className="py-3 px-3 min-w-[90px] text-right text-slate-700">Air (%)</th>
+                        <th className="py-3 px-3 min-w-[90px] text-right text-slate-700">Abu (%)</th>
+                        <th className="py-3 px-3 min-w-[85px] text-right text-slate-700">Na (%)</th>
+                        <th className="py-3 px-3 min-w-[85px] text-right text-slate-700">Cl (%)</th>
+                        <th className="py-3 px-3 min-w-[95px] text-right text-slate-700">Lysine (%)</th>
+                        <th className="py-3 px-3 min-w-[100px] text-right text-slate-700">Methionine (%)</th>
+                        <th className="py-3 px-3 min-w-[95px] text-right text-slate-700">Threonine (%)</th>
+                        <th className="py-3 px-3 min-w-[95px] text-right text-slate-700">Tryptophan (%)</th>
                         {/* Kolom Target Nutrisi Kustom */}
                         {customNutrientCols.map(cn => (
                           <th key={cn.id} className="py-3 px-3 min-w-[110px] text-right text-emerald-800 bg-emerald-100/40">
@@ -1832,6 +1922,84 @@ export const BahanBakuTargetScreen: React.FC<BahanBakuTargetScreenProps> = ({
                             />
                           </td>
 
+                          {/* Lemak */}
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            <input
+                              type="text"
+                              value={target.fat ?? ''}
+                              placeholder="-"
+                              onChange={e => handleUpdateTargetField(target.id, 'fat', e.target.value)}
+                              className="w-full text-right bg-white px-2 py-1.5 rounded-[8px] font-mono border border-slate-200 hover:border-slate-400 focus:border-[#006e2f] outline-none shadow-2xs"
+                            />
+                          </td>
+
+                          {/* Serat */}
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            <input
+                              type="text"
+                              value={target.fiber ?? ''}
+                              placeholder="-"
+                              onChange={e => handleUpdateTargetField(target.id, 'fiber', e.target.value)}
+                              className="w-full text-right bg-white px-2 py-1.5 rounded-[8px] font-mono border border-slate-200 hover:border-slate-400 focus:border-[#006e2f] outline-none shadow-2xs"
+                            />
+                          </td>
+
+                          {/* Pati */}
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            <input
+                              type="text"
+                              value={target.pati ?? ''}
+                              placeholder="-"
+                              onChange={e => handleUpdateTargetField(target.id, 'pati', e.target.value)}
+                              className="w-full text-right bg-white px-2 py-1.5 rounded-[8px] font-mono border border-slate-200 hover:border-slate-400 focus:border-[#006e2f] outline-none shadow-2xs"
+                            />
+                          </td>
+
+                          {/* Air */}
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            <input
+                              type="text"
+                              value={target.moisture ?? ''}
+                              placeholder="-"
+                              onChange={e => handleUpdateTargetField(target.id, 'moisture', e.target.value)}
+                              className="w-full text-right bg-white px-2 py-1.5 rounded-[8px] font-mono border border-slate-200 hover:border-slate-400 focus:border-[#006e2f] outline-none shadow-2xs"
+                            />
+                          </td>
+
+                          {/* Abu */}
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            <input
+                              type="text"
+                              value={target.ash ?? ''}
+                              placeholder="-"
+                              onChange={e => handleUpdateTargetField(target.id, 'ash', e.target.value)}
+                              className="w-full text-right bg-white px-2 py-1.5 rounded-[8px] font-mono border border-slate-200 hover:border-slate-400 focus:border-[#006e2f] outline-none shadow-2xs"
+                            />
+                          </td>
+
+                          {/* Na */}
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            <input
+                              type="text"
+                              value={target.sodium ?? ''}
+                              placeholder="-"
+                              onChange={e => handleUpdateTargetField(target.id, 'sodium', e.target.value)}
+                              className="w-full text-right bg-white px-2 py-1.5 rounded-[8px] font-mono border border-slate-200 hover:border-slate-400 focus:border-[#006e2f] outline-none shadow-2xs"
+                            />
+                          </td>
+
+                          {/* Cl */}
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            <input
+                              type="text"
+                              value={target.chloride ?? ''}
+                              placeholder="-"
+                              onChange={e => handleUpdateTargetField(target.id, 'chloride', e.target.value)}
+                              className="w-full text-right bg-white px-2 py-1.5 rounded-[8px] font-mono border border-slate-200 hover:border-slate-400 focus:border-[#006e2f] outline-none shadow-2xs"
+                            />
+                          </td>
+
+                          {/* Lysine */}
                           <td className="py-1 px-2 text-right text-slate-700">
                             <input
                               type="text"
@@ -1841,11 +2009,34 @@ export const BahanBakuTargetScreen: React.FC<BahanBakuTargetScreenProps> = ({
                             />
                           </td>
 
+                          {/* Methionine */}
                           <td className="py-1 px-2 text-right text-slate-700">
                             <input
                               type="text"
                               value={target.met}
                               onChange={e => handleUpdateTargetField(target.id, 'met', e.target.value)}
+                              className="w-full text-right bg-white px-2 py-1.5 rounded-[8px] font-mono border border-slate-200 hover:border-slate-400 focus:border-[#006e2f] outline-none shadow-2xs"
+                            />
+                          </td>
+
+                          {/* Threonine */}
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            <input
+                              type="text"
+                              value={target.threonine ?? ''}
+                              placeholder="-"
+                              onChange={e => handleUpdateTargetField(target.id, 'threonine', e.target.value)}
+                              className="w-full text-right bg-white px-2 py-1.5 rounded-[8px] font-mono border border-slate-200 hover:border-slate-400 focus:border-[#006e2f] outline-none shadow-2xs"
+                            />
+                          </td>
+
+                          {/* Tryptophan */}
+                          <td className="py-1 px-2 text-right text-slate-700">
+                            <input
+                              type="text"
+                              value={target.tryptophan ?? ''}
+                              placeholder="-"
+                              onChange={e => handleUpdateTargetField(target.id, 'tryptophan', e.target.value)}
                               className="w-full text-right bg-white px-2 py-1.5 rounded-[8px] font-mono border border-slate-200 hover:border-slate-400 focus:border-[#006e2f] outline-none shadow-2xs"
                             />
                           </td>
@@ -1889,7 +2080,7 @@ export const BahanBakuTargetScreen: React.FC<BahanBakuTargetScreenProps> = ({
 
                       {/* Tombol Tambah Baris di Bawah Tabel Target */}
                       <tr>
-                        <td colSpan={13 + customNutrientCols.length} className="py-3 px-4 bg-slate-50/70 border-t border-slate-200 text-center">
+                        <td colSpan={21 + customNutrientCols.length} className="py-3 px-4 bg-slate-50/70 border-t border-slate-200 text-center">
                           <button
                             type="button"
                             onClick={handleAddNewTargetRow}
@@ -2080,15 +2271,24 @@ export const BahanBakuTargetScreen: React.FC<BahanBakuTargetScreenProps> = ({
 
               <div className="pt-2">
                 <span className="font-bold text-[11px] text-emerald-800 uppercase tracking-wider block mb-2">
-                  Target Nutrisi:
+                  Target Nutrisi Spesifikasi:
                 </span>
-                <div className="grid grid-cols-2 gap-2.5 bg-emerald-50/40 p-3 rounded-[14px] border border-emerald-100 font-mono">
-                  <div><span className="text-slate-500 font-sans block">Protein Kasar:</span> <strong className="text-[#006e2f]">{detailModalTarget.pk}</strong></div>
-                  <div><span className="text-slate-500 font-sans block">Energi Metabolis:</span> <strong className="text-[#006e2f]">{detailModalTarget.em}</strong></div>
-                  <div><span className="text-slate-500 font-sans block">Kalsium (Ca):</span> <strong>{detailModalTarget.ca}</strong></div>
-                  <div><span className="text-slate-500 font-sans block">Fosfor (P):</span> <strong>{detailModalTarget.p}</strong></div>
-                  <div><span className="text-slate-500 font-sans block">Lysine:</span> <strong>{detailModalTarget.lys}</strong></div>
-                  <div><span className="text-slate-500 font-sans block">Methionine:</span> <strong>{detailModalTarget.met}</strong></div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-emerald-50/40 p-3.5 rounded-[16px] border border-emerald-100 font-mono text-[12px]">
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Protein Kasar:</span> <strong className="text-[#006e2f]">{detailModalTarget.pk}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Energi Metabolis:</span> <strong className="text-[#006e2f]">{detailModalTarget.em}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Kalsium (Ca):</span> <strong>{detailModalTarget.ca}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Fosfor (P):</span> <strong>{detailModalTarget.p}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Lemak:</span> <strong>{detailModalTarget.fat || '-'}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Serat:</span> <strong>{detailModalTarget.fiber || '-'}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Pati:</span> <strong>{detailModalTarget.pati || '-'}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Kadar Air:</span> <strong>{detailModalTarget.moisture || '-'}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Abu:</span> <strong>{detailModalTarget.ash || '-'}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Natrium (Na):</span> <strong>{detailModalTarget.sodium || '-'}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Klorida (Cl):</span> <strong>{detailModalTarget.chloride || '-'}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Lysine:</span> <strong>{detailModalTarget.lys}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Methionine:</span> <strong>{detailModalTarget.met}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Threonine:</span> <strong>{detailModalTarget.threonine || '-'}</strong></div>
+                  <div><span className="text-slate-500 font-sans block text-[10px]">Tryptophan:</span> <strong>{detailModalTarget.tryptophan || '-'}</strong></div>
                 </div>
               </div>
 

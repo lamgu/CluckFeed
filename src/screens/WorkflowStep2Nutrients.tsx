@@ -917,7 +917,8 @@ export const WorkflowStep2Nutrients: React.FC<WorkflowStep2NutrientsProps> = ({
           }}
           className="h-12 sm:h-13 px-6 sm:px-8 rounded-full bg-[#006e2f] hover:bg-[#005524] text-white text-[13px] sm:text-[14px] font-extrabold flex items-center gap-2.5 shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer"
         >
-          <span>{modeChosen === 'prompt' ? 'Gunakan Default & Lanjut (3/3)' : 'Lanjut ke Target Nutrisi (3/3)'}</span>
+          <span className="hidden sm:inline">{modeChosen === 'prompt' ? 'Gunakan Default & Lanjut (3/3)' : 'Lanjut ke Target Nutrisi (3/3)'}</span>
+          <span className="sm:hidden">Lanjut (3/3)</span>
           <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
         </button>
       </div>

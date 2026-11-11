@@ -52,9 +52,10 @@ interface WorkflowStep2TargetMatchingProps {
   batchKg: number;
   setBatchKg: (b: number) => void;
   onAddIngredient: (ing: any) => Promise<any>;
+  onApplyRecommendedAndReturnToStep1?: (updatedIngredients: Ingredient[], currentTargets?: any[]) => void;
   onSavePresetTarget?: (preset: any) => Promise<any> | any;
   onSaveSuccess?: () => void;
-  onProceedToFormulation: (customNutrients?: Partial<TargetNutrisi>, customConstraints?: NutrientConstraintSpec[]) => void;
+  onProceedToFormulation: (customNutrients?: Partial<TargetNutrisi>, customConstraints?: NutrientConstraintSpec[], targetPhaseName?: string) => void;
   onBack: () => void;
   onGoHome?: () => void;
 }
@@ -334,6 +335,7 @@ export const WorkflowStep2TargetMatching: React.FC<WorkflowStep2TargetMatchingPr
   batchKg,
   setBatchKg,
   onAddIngredient,
+  onApplyRecommendedAndReturnToStep1,
   onSavePresetTarget,
   onSaveSuccess,
   onProceedToFormulation,
@@ -721,9 +723,16 @@ export const WorkflowStep2TargetMatching: React.FC<WorkflowStep2TargetMatchingPr
         }
       }
 
-      setActiveIngredients(prev => [...prev, ...addedItems]);
+      const updatedList = [...activeIngredients, ...addedItems];
+      setActiveIngredients(updatedList);
       setShowAiRecommendationModal(false);
-      showToast('✓ Bahan rekomendasi berhasil ditambahkan ke preset! Standar target kini terpenuhi.');
+      showToast('✓ Bahan rekomendasi berhasil ditambahkan! Mengalihkan ke Tahap 1 untuk penyesuaian harga & nama...');
+
+      if (onApplyRecommendedAndReturnToStep1) {
+        onApplyRecommendedAndReturnToStep1(updatedList, targetRows);
+      } else {
+        onBack();
+      }
     } catch (e) {
       console.error('Gagal menambahkan bahan rekomendasi', e);
       showToast('Gagal menambahkan bahan rekomendasi');
@@ -775,7 +784,7 @@ export const WorkflowStep2TargetMatching: React.FC<WorkflowStep2TargetMatchingPr
     setAgeValue(parsedWeek);
     setAgeUnit('minggu');
 
-    onProceedToFormulation(undefined, customConstraints);
+    onProceedToFormulation(undefined, customConstraints, target.name);
   };
 
   // Handler: Konfirmasi Simpan Preset dari Pop-up Modal (Nama Preset & Icon)
@@ -1617,7 +1626,7 @@ export const WorkflowStep2TargetMatching: React.FC<WorkflowStep2TargetMatchingPr
                 className="w-full sm:w-auto h-11 px-6 rounded-full bg-[#006e2f] hover:bg-[#005524] text-white text-[12px] sm:text-[13px] font-extrabold flex items-center justify-center gap-2 shadow-md transition-all active:scale-95 cursor-pointer disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-[18px]">add_circle</span>
-                <span>{isApplyingRecommendation ? 'Menambahkan...' : 'Tambahkan Bahan Rekomendasi (Otomatis)'}</span>
+                <span>{isApplyingRecommendation ? 'Menambahkan...' : 'Tambahkan Bahan & Sesuaikan di Tahap 1'}</span>
               </button>
             </div>
           </div>

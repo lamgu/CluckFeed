@@ -33,7 +33,7 @@ export const Header: React.FC<HeaderProps> = ({
   const { isOnline } = useOnlineStatus();
   const desktopTabs: { key: TabKey; label: string; icon: string }[] = [
     { key: 'beranda', label: 'Beranda', icon: 'home' },
-    { key: 'riwayat', label: 'Riwayat', icon: 'history' },
+    { key: 'formula', label: 'Formula', icon: 'calculate' },
     { key: 'matrix', label: 'Bahan Baku & Target', icon: 'tune' },
     { key: 'asisten-ai', label: 'Asisten AI', icon: 'psychology' }
   ];
@@ -65,21 +65,9 @@ export const Header: React.FC<HeaderProps> = ({
             src={CLUCKFEED_LOGO_URL}
           />
 
-          <div className="flex flex-col min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[17px] text-[#006e2f] font-extrabold tracking-tight leading-none shrink-0">
-                CluckFeed
-              </span>
-              {title && (
-                <span className="text-[13px] text-[#121c2a] font-bold truncate hidden sm:inline border-l border-slate-300 pl-2 ml-0.5">
-                  {title}
-                </span>
-              )}
-            </div>
-            <span className="text-[11px] text-[#6d7b6c] font-medium leading-tight truncate mt-0.5">
-              {subtitle || (title ? title : 'Formulasi Pakan Presisi')}
-            </span>
-          </div>
+          <span className="text-[18px] text-[#006e2f] font-extrabold tracking-tight leading-none shrink-0 select-none">
+            CluckFeed
+          </span>
         </div>
 
         {/* Desktop Web Navigation Tabs */}
