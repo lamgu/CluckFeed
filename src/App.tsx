@@ -19,6 +19,7 @@ import { FormulaTersimpanScreen } from './screens/FormulaTersimpanScreen';
 import { RiwayatScreen } from './screens/RiwayatScreen';
 import { AsistenAiScreen } from './screens/AsistenAiScreen';
 import { ProfilScreen } from './screens/ProfilScreen';
+import { LoginScreen } from './screens/LoginScreen';
 import { MatrixBahanBakuScreen } from './screens/MatrixBahanBakuScreen';
 import { BahanBakuTargetScreen } from './screens/BahanBakuTargetScreen';
 import { TambahPresetBahanScreen } from './screens/TambahPresetBahanScreen';
@@ -31,6 +32,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { PresetItem, HistoryFormulaItem, Ingredient } from './types';
 import { saveMatrixPreset, MatrixPreset, getStoredMatrixPresets } from './data/matrixPresets';
 import { useDispenseHistory } from './hooks/useDispenseHistory';
+import { useAuth } from './hooks/useAuth';
 
 export type AppView =
   | 'tab'
@@ -159,6 +161,18 @@ function AppContent() {
     removeDispenseLog,
     clearAllDispenseHistory
   } = useDispenseHistory();
+
+  const {
+    currentUser,
+    isAuthenticated,
+    sessionExpiresAt,
+    users,
+    login,
+    logout,
+    addUser,
+    updateUser,
+    deleteUser
+  } = useAuth();
 
   // Initial navigation state parsed from window.location.pathname
   const initialNav = pathToViewTab(window.location.pathname);
@@ -507,6 +521,15 @@ function AppContent() {
   };
 
   const headerProps = getHeaderProps();
+
+  // Jika belum login atau sesi berakhir, tampilkan layar login terkunci
+  if (!isAuthenticated) {
+    return (
+      <DeviceFrame>
+        <LoginScreen onLogin={login} />
+      </DeviceFrame>
+    );
+  }
 
   // Show loading splash while ingredients load from SQLite backend
   if (loadingIngs) {
@@ -873,6 +896,13 @@ function AppContent() {
                   onOpenCalibration={() => setShowCalibrationModal(true)}
                   onOpenSNIGuide={() => navigateTo('presets')}
                   onContactSupport={() => alert('Menghubungkan ke Tim Teknisi WhatsApp CluckFeed: +62 811-9988-7766')}
+                  users={users}
+                  currentUser={currentUser}
+                  onAddUser={addUser}
+                  onUpdateUser={updateUser}
+                  onDeleteUser={deleteUser}
+                  onLogout={logout}
+                  sessionExpiresAt={sessionExpiresAt}
                 />
               )}
             </div>
