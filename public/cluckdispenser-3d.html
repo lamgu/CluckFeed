@@ -1,0 +1,2271 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CluckDispenser 3D Visualizer • CluckFeed IoT</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+
+  <style>
+    :root {
+      --primary: #006e2f;
+      --primary-hover: #005524;
+      --accent: #7cf994;
+      --bg: #ffffff;
+      --surface: #f8f9ff;
+      --card-bg: rgba(255, 255, 255, 0.92);
+      --border: #e2e8f0;
+      --text-main: #121c2a;
+      --text-muted: #64748b;
+      --corn: #f59e0b;
+      --bran: #b45309;
+      --sbm: #d97706;
+      --premix: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: var(--text-main);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      user-select: none;
+    }
+
+    #webgl-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      outline: none;
+    }
+
+    /* Floating UI Container */
+    .ui-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px;
+    }
+
+    .interactive {
+      pointer-events: auto;
+    }
+
+    /* Glass Panels */
+    .glass-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(226, 232, 240, 0.85);
+      border-radius: 20px;
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.02);
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .brand-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px 8px 12px;
+    }
+
+    .brand-logo {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: #effaf2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--primary);
+    }
+
+    .brand-text h1 {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--primary);
+      letter-spacing: -0.01em;
+      line-height: 1.1;
+    }
+
+    .brand-text p {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #f1f5f9;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #334155;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.2); opacity: 0.7; }
+    }
+
+    /* View Mode Pills */
+    .view-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+    }
+
+    .pill-btn {
+      background: transparent;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 12px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s;
+    }
+
+    .pill-btn:hover {
+      background: #f1f5f9;
+      color: var(--text-main);
+    }
+
+    .pill-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      box-shadow: 0 4px 10px rgba(0, 110, 47, 0.25);
+    }
+
+    /* Floating Scale HUD (Left Side) */
+    .scale-card {
+      position: absolute;
+      top: 80px;
+      left: 16px;
+      width: 280px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+      z-index: 10;
+    }
+
+    .scale-card.collapsed {
+      transform: translateX(calc(-100% - 30px));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .scale-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    .scale-header span {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .digital-readout {
+      background: #0f172a;
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 2px 8px rgba(0,0,0,0.4);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .digital-readout::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(124, 249, 148, 0.4), transparent);
+    }
+
+    .digital-label {
+      font-size: 10px;
+      color: #64748b;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+
+    .digital-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 32px;
+      font-weight: 700;
+      color: #4ade80;
+      text-shadow: 0 0 16px rgba(74, 222, 128, 0.45);
+      line-height: 1;
+    }
+
+    .digital-val span {
+      font-size: 15px;
+      color: #94a3b8;
+      margin-left: 4px;
+    }
+
+    .progress-bar-bg {
+      width: 100%;
+      height: 7px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #10b981, #4ade80);
+      width: 0%;
+      transition: width 0.15s ease-out;
+      border-radius: 999px;
+    }
+
+    /* Silo Legend list */
+    .silo-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .silo-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid transparent;
+      font-size: 11px;
+      transition: all 0.2s;
+    }
+
+    .silo-item.active {
+      background: #effaf2;
+      border-color: #86efac;
+      font-weight: 700;
+    }
+
+    .silo-bullet {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 8px;
+      display: inline-block;
+    }
+
+    /* Floating Controls Panel (Right Side) */
+    .control-card {
+      position: absolute;
+      top: 80px;
+      right: 16px;
+      width: 320px;
+      max-height: calc(100vh - 110px);
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+      z-index: 10;
+    }
+
+    .control-card.collapsed {
+      transform: translateX(calc(100% + 30px));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Panel Toggle Buttons in Top Bar */
+    .toggle-pill-group {
+      display: flex;
+      align-items: center;
+      background: var(--card-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(226, 232, 240, 0.85);
+      border-radius: 999px;
+      padding: 4px 6px;
+      gap: 4px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+    }
+
+    .panel-toggle-btn {
+      background: transparent;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+
+    .panel-toggle-btn:hover {
+      background: #f1f5f9;
+      color: var(--text-main);
+    }
+
+    .panel-toggle-btn.active {
+      background: #effaf2;
+      color: var(--primary);
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 18px;
+      background: var(--border);
+    }
+
+    /* Floating Edge Reopen Buttons */
+    .edge-reopen-btn {
+      position: absolute;
+      top: 86px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: var(--card-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 14px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+      cursor: pointer;
+      z-index: 10;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .edge-reopen-btn:hover {
+      background: #effaf2;
+      color: var(--primary);
+      border-color: #86efac;
+      transform: translateY(-1px);
+    }
+
+    .edge-left {
+      left: 16px;
+    }
+
+    .edge-right {
+      right: 16px;
+    }
+
+    .edge-reopen-btn.show {
+      display: flex;
+    }
+
+    /* Custom Scrollbar */
+    .control-card::-webkit-scrollbar {
+      width: 5px;
+    }
+    .control-card::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 10px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Action Buttons */
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      box-shadow: 0 4px 12px rgba(0, 110, 47, 0.25);
+      transition: all 0.2s;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      background: #f1f5f9;
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+
+    .btn-secondary:hover {
+      background: #e2e8f0;
+    }
+
+    .btn-danger {
+      background: #fee2e2;
+      color: #dc2626;
+      border: 1px solid #fecaca;
+    }
+
+    .btn-danger:hover {
+      background: #fca5a5;
+    }
+
+    /* Sliders and Toggles */
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .control-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: #cbd5e1;
+      transition: .3s;
+      border-radius: 24px;
+    }
+
+    .toggle-slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: .3s;
+      border-radius: 50%;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+
+    input:checked + .toggle-slider {
+      background-color: var(--primary);
+    }
+
+    input:checked + .toggle-slider:before {
+      transform: translateX(20px);
+    }
+
+    .range-input {
+      width: 100%;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    /* Carousel Silo Selector Buttons */
+    .silo-selector-grid {
+      display: grid;
+      grid-cols: 2;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .silo-pick-btn {
+      padding: 8px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: all 0.2s;
+    }
+
+    .silo-pick-btn:hover {
+      border-color: #94a3b8;
+    }
+
+    .silo-pick-btn.active {
+      border-color: var(--primary);
+      background: #effaf2;
+      box-shadow: 0 2px 8px rgba(0, 110, 47, 0.12);
+    }
+
+    /* Workflow Stage Progress Pills at Bottom */
+    .bottom-stepper {
+      max-width: 900px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      overflow-x: auto;
+    }
+
+    .step-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      white-space: nowrap;
+      transition: all 0.3s;
+    }
+
+    .step-item.active {
+      background: #effaf2;
+      color: var(--primary);
+      border: 1px solid #86efac;
+    }
+
+    .step-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      color: #64748b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+    }
+
+    .step-item.active .step-num {
+      background: var(--primary);
+      color: white;
+    }
+
+    /* Layer Tag Tooltips in 3D Space (Hidden by default, shown on hover per section) */
+    .layer-tag {
+      position: absolute;
+      pointer-events: none;
+      padding: 6px 12px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: white;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      transform: translate(-50%, -50%) scale(0.85);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+    }
+
+    .layer-tag.visible {
+      opacity: 1;
+      visibility: visible;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .layer-tag::after {
+      content: '';
+      position: absolute;
+      bottom: -5px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-top: 5px solid rgba(15, 23, 42, 0.92);
+    }
+
+    /* Modal Help */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 99;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      max-width: 520px;
+      width: 100%;
+      background: white;
+      border-radius: 24px;
+      padding: 24px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--border);
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 900px) {
+      .scale-card {
+        top: auto;
+        bottom: 80px;
+        left: 12px;
+        width: calc(100% - 24px);
+        max-width: 320px;
+        display: none; /* toggleable on mobile */
+      }
+      .control-card {
+        top: auto;
+        bottom: 80px;
+        right: 12px;
+        width: calc(100% - 24px);
+        max-width: 360px;
+        max-height: 55vh;
+      }
+      .view-pills {
+        display: none;
+      }
+    }
+  </style>
+
+  <!-- Import maps polyfill for ES module Three.js -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+
+  <!-- WebGL 3D Canvas -->
+  <canvas id="webgl-canvas"></canvas>
+
+  <!-- 3D Spatial HTML Labels -->
+  <div id="labels-container">
+    <div id="tag-layer1" class="layer-tag">
+      <span class="material-symbols-outlined" style="font-size:12px; color:#4ade80;">pie_chart</span>
+      Layer 1: 4 Silo &amp; Piringan Pemutar 360°
+    </div>
+    <div id="tag-servo1" class="layer-tag">
+      <span class="material-symbols-outlined" style="font-size:12px; color:#38bdf8;">sensor_door</span>
+      Servo 1 (Katup Bahan)
+    </div>
+    <div id="tag-layer2" class="layer-tag">
+      <span class="material-symbols-outlined" style="font-size:12px; color:#facc15;">scale</span>
+      Layer 2: Hopper Timbangan (Load Cell)
+    </div>
+    <div id="tag-servo2" class="layer-tag">
+      <span class="material-symbols-outlined" style="font-size:12px; color:#f87171;">lock_open</span>
+      Servo 2 (Katup Timbangan)
+    </div>
+    <div id="tag-layer3" class="layer-tag">
+      <span class="material-symbols-outlined" style="font-size:12px; color:#a78bfa;">cyclone</span>
+      Layer 3: Mixer Pengaduk Spiral
+    </div>
+  </div>
+
+  <!-- Floating UI Overlay -->
+  <div class="ui-layer">
+
+    <!-- Top Navigation Bar -->
+    <header class="top-bar">
+      <!-- Brand & Status -->
+      <div class="glass-card brand-pill interactive">
+        <div class="brand-logo">
+          <span class="material-symbols-outlined text-[20px]">smart_toy</span>
+        </div>
+        <div class="brand-text">
+          <h1>CluckDispenser 3D</h1>
+          <p>Digital Twin • 3-Layer IoT Auto Feeder</p>
+        </div>
+        <div class="status-badge" style="margin-left:8px;">
+          <div class="status-dot"></div>
+          <span id="system-status-text">Standby</span>
+        </div>
+      </div>
+
+      <!-- Toggle Pill Group for Left and Right Panels -->
+      <div class="toggle-pill-group interactive">
+        <button id="btn-toggle-left" class="panel-toggle-btn active" title="Sembunyikan / Tampilkan Sensor & Silo (Kiri)">
+          <span class="material-symbols-outlined text-[16px]">visibility</span>
+          <span>Sensor &amp; Silo</span>
+        </button>
+        <div class="divider-v"></div>
+        <button id="btn-toggle-right" class="panel-toggle-btn active" title="Sembunyikan / Tampilkan Panel Kontrol (Kanan)">
+          <span class="material-symbols-outlined text-[16px]">tune</span>
+          <span>Panel Kontrol</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Floating Edge Reopen Buttons (Visible when panels collapsed) -->
+    <button id="edge-btn-left" class="edge-reopen-btn edge-left interactive" title="Tampilkan Sensor & Silo">
+      <span class="material-symbols-outlined text-[18px]" style="color:var(--primary);">scale</span>
+      <span>Sensor &amp; Silo</span>
+      <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+    </button>
+
+    <button id="edge-btn-right" class="edge-reopen-btn edge-right interactive" title="Tampilkan Panel Kontrol">
+      <span class="material-symbols-outlined text-[16px]">chevron_left</span>
+      <span>Panel Kontrol</span>
+      <span class="material-symbols-outlined text-[18px]" style="color:var(--primary);">tune</span>
+    </button>
+
+    <!-- Left Floating HUD: Live Scale & Silos -->
+    <aside class="glass-card scale-card interactive" id="scale-card-panel">
+      <div class="scale-header">
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span class="material-symbols-outlined text-[16px]" style="color:var(--primary);">scale</span>
+          <span>Sensor Load Cell Layer 2</span>
+        </div>
+        <button id="btn-close-scale" style="background:none; border:none; color:#94a3b8; cursor:pointer; display:flex; align-items:center; padding:2px;" title="Sembunyikan Panel">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
+      <div class="digital-readout">
+        <div class="digital-label">Berat Timbangan Saat Ini</div>
+        <div class="digital-val" id="hud-weight">0.0 <span>g</span></div>
+        <div style="display:flex; justify-content:space-between; width:100%; font-size:10px; color:#94a3b8; margin-top:8px;">
+          <span>Target: <strong id="hud-target-text" style="color:#f8fafc;">1000 g</strong></span>
+          <span id="hud-percentage">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="hud-progress-fill"></div>
+        </div>
+      </div>
+
+      <!-- Active Silos Monitor -->
+      <div class="section-title">
+        <span class="material-symbols-outlined text-[15px]">inventory_2</span>
+        Status 4 Silo Bahan (Layer 1)
+      </div>
+
+      <div class="silo-list">
+        <div class="silo-item active" id="silo-row-0">
+          <div style="display:flex; align-items:center;">
+            <span class="silo-bullet" style="background:var(--corn);"></span>
+            <span>1. Jagung Giling</span>
+          </div>
+          <span style="font-family:'JetBrains Mono', monospace;" id="silo-val-0">500 g</span>
+        </div>
+
+        <div class="silo-item" id="silo-row-1">
+          <div style="display:flex; align-items:center;">
+            <span class="silo-bullet" style="background:var(--bran);"></span>
+            <span>2. Dedak Padi</span>
+          </div>
+          <span style="font-family:'JetBrains Mono', monospace;" id="silo-val-1">200 g</span>
+        </div>
+
+        <div class="silo-item" id="silo-row-2">
+          <div style="display:flex; align-items:center;">
+            <span class="silo-bullet" style="background:var(--sbm);"></span>
+            <span>3. Bungkil Kedelai (SBM)</span>
+          </div>
+          <span style="font-family:'JetBrains Mono', monospace;" id="silo-val-2">250 g</span>
+        </div>
+
+        <div class="silo-item" id="silo-row-3">
+          <div style="display:flex; align-items:center;">
+            <span class="silo-bullet" style="background:var(--premix);"></span>
+            <span>4. Premix &amp; Mineral</span>
+          </div>
+          <span style="font-family:'JetBrains Mono', monospace;" id="silo-val-3">50 g</span>
+        </div>
+      </div>
+
+      <!-- Quick Reset Button -->
+      <button class="btn-secondary" id="btn-reset-batch" style="margin-top:2px;">
+        <span class="material-symbols-outlined text-[15px]">restart_alt</span> Reset Timbangan
+      </button>
+    </aside>
+
+    <!-- Right Floating Controls Panel -->
+    <aside class="glass-card control-card interactive" id="control-card-panel">
+      <!-- Automated Dispense Flow -->
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <div class="section-title">
+          <span class="material-symbols-outlined text-[15px]">auto_mode</span>
+          Simulasi Otomatis Ransum CluckFeed
+        </div>
+        <button id="btn-close-control" style="background:none; border:none; color:#94a3b8; cursor:pointer; display:flex; align-items:center; padding:2px;" title="Sembunyikan Panel">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
+      <button class="btn-primary" id="btn-start-auto">
+        <span class="material-symbols-outlined text-[18px]">play_circle</span>
+        <span>Jalankan Siklus Dispense Penuh</span>
+      </button>
+
+      <div class="control-row">
+        <span class="control-label">Formula Preset:</span>
+        <select id="preset-selector" style="padding:6px 10px; border-radius:10px; border:1px solid var(--border); font-size:11.5px; font-weight:700; background:#fff; color:var(--text-main); outline:none;">
+          <option value="broiler-starter">Broiler Starter (1000g)</option>
+          <option value="broiler-finisher">Broiler Finisher (1000g)</option>
+          <option value="layer-starter">Layer Starter (1000g)</option>
+        </select>
+      </div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:4px 0;">
+
+      <!-- Manual Overrides -->
+      <div class="section-title">
+        <span class="material-symbols-outlined text-[15px]">tune</span>
+        Kontrol Manual Tiap Layer
+      </div>
+
+      <!-- Layer 1: Carousel 360 Rotation -->
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <div class="control-row">
+          <span class="control-label">Putaran Karusel Silo:</span>
+          <span id="lbl-carousel-angle" style="font-family:'JetBrains Mono'; font-size:11px; font-weight:700; color:var(--primary);">0° (Silo 1)</span>
+        </div>
+        <input type="range" class="range-input" id="range-carousel" min="0" max="360" value="0" step="1">
+
+        <div class="silo-selector-grid">
+          <button class="silo-pick-btn active" data-angle="0">
+            <span>Silo 1 (Jagung)</span>
+            <small style="color:var(--text-muted);">Posisi 0°</small>
+          </button>
+          <button class="silo-pick-btn" data-angle="90">
+            <span>Silo 2 (Dedak)</span>
+            <small style="color:var(--text-muted);">Posisi 90°</small>
+          </button>
+          <button class="silo-pick-btn" data-angle="180">
+            <span>Silo 3 (SBM)</span>
+            <small style="color:var(--text-muted);">Posisi 180°</small>
+          </button>
+          <button class="silo-pick-btn" data-angle="270">
+            <span>Silo 4 (Premix)</span>
+            <small style="color:var(--text-muted);">Posisi 270°</small>
+          </button>
+        </div>
+      </div>
+
+      <!-- Servo Gate 1 Toggle -->
+      <div class="control-row" style="padding:4px 0;">
+        <div>
+          <div class="control-label">Servo 1 (Buka Silo Atas)</div>
+          <small style="font-size:10px; color:var(--text-muted);">Jatuhkan bahan ke Layer 2</small>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="toggle-servo1">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
+      <!-- Servo Gate 2 Toggle -->
+      <div class="control-row" style="padding:4px 0;">
+        <div>
+          <div class="control-label">Servo 2 (Buka Timbangan)</div>
+          <small style="font-size:10px; color:var(--text-muted);">Jatuhkan pakan ke Layer 3</small>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="toggle-servo2">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
+      <!-- Layer 3: Mixer Motor -->
+      <div class="control-row" style="padding:4px 0;">
+        <div>
+          <div class="control-label">Motor Pengaduk Layer 3</div>
+          <small style="font-size:10px; color:var(--text-muted);">Mixer spiral ribbon</small>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="toggle-mixer">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:4px 0;">
+
+      <!-- Return to CluckFeed Web App -->
+      <button class="btn-secondary" id="btn-back-app" onclick="window.location.href='/'">
+        <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+        <span>Kembali ke Web CluckFeed</span>
+      </button>
+    </aside>
+
+  </div>
+
+  <!-- Help & Explanation Modal -->
+  <div class="modal-backdrop" id="help-modal">
+    <div class="modal-box">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+        <h2 style="font-size:17px; font-weight:800; color:var(--primary); display:flex; align-items:center; gap:8px;">
+          <span class="material-symbols-outlined">info</span>
+          Arsitektur Mekanika CluckDispenser
+        </h2>
+        <button id="btn-close-help" style="background:none; border:none; cursor:pointer; font-size:20px; color:#64748b;">&times;</button>
+      </div>
+
+      <div style="font-size:12.5px; line-height:1.6; color:#334155; display:flex; flex-direction:column; gap:10px;">
+        <p><strong>CluckDispenser</strong> adalah mesin IoT penakar dan pengaduk ransum pakan unggas otomatis mandiri dengan 3 lapisan terintegrasi:</p>
+
+        <div style="background:#effaf2; padding:10px 12px; border-radius:12px; border:1px solid #bbf7d0;">
+          <strong style="color:var(--primary);">1. Layer 1 (Atas - Penyimpanan &amp; Seleksi 360°):</strong>
+          <p>Terdiri dari 4 tabung silo vertikal (Jagung, Dedak, SBM, Premix). Di bawahnya terdapat <em>piringan putar 360°</em> yang mengarahkan silo terpilih ke lubang pelepasan yang dijaga oleh <strong>Servo 1</strong>.</p>
+        </div>
+
+        <div style="background:#fefce8; padding:10px 12px; border-radius:12px; border:1px solid #fef08a;">
+          <strong style="color:#ca8a04;">2. Layer 2 (Tengah - Tabung Hopper Mengerucut &amp; Load Cell):</strong>
+          <p>Tabung silinder dengan bagian bawah mengerucut (funnel). Di dalamnya terdapat wadah penimbang yang ditopang <strong>sensor Load Cell (strain gauge)</strong> untuk menimbang gramasi secara presisi. Dasar wadah ditutup oleh <strong>Servo 2</strong>.</p>
+        </div>
+
+        <div style="background:#f3e8ff; padding:10px 12px; border-radius:12px; border:1px solid #e9d5ff;">
+          <strong style="color:#7e22ce;">3. Layer 3 (Bawah - Ruang Pencampuran / Mixer):</strong>
+          <p>Bahan dari timbangan dijatuhkan ke ruang mixer berbilah spiral (ribbon agitator) untuk diaduk hingga homogen sebelum disalurkan ke wadah pakan ayam.</p>
+        </div>
+
+        <p style="font-size:11.5px; color:#64748b; margin-top:4px;">
+          <em>Gunakan mouse/touch untuk memutar, zoom in/out, dan menggeser mesin dalam ruang 3D.</em>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3D Engine Script using ES Modules -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ==========================================
+    // 1. SCENE, CAMERA, RENDERER & LIGHTING
+    // ==========================================
+    const canvas = document.getElementById('webgl-canvas');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf8fafc); // Crisp white-slate minimalist
+    scene.fog = new THREE.FogExp2(0xf8fafc, 0.025);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(9, 11, 13);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    // Orbit Controls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.target.set(0, 5.5, 0); // Focus on central hopper
+    controls.minDistance = 4;
+    controls.maxDistance = 28;
+    controls.maxPolarAngle = Math.PI / 2 + 0.05; // Don't go below floor
+
+    // Lights
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.3);
+    keyLight.position.set(10, 18, 12);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 40;
+    keyLight.shadow.camera.left = -10;
+    keyLight.shadow.camera.right = 10;
+    keyLight.shadow.camera.top = 15;
+    keyLight.shadow.camera.bottom = -5;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.6);
+    fillLight.position.set(-12, 10, -8);
+    scene.add(fillLight);
+
+    const bottomBounceLight = new THREE.DirectionalLight(0xecfdf5, 0.4);
+    bottomBounceLight.position.set(0, -5, 0);
+    scene.add(bottomBounceLight);
+
+    // Minimalist Ground Grid Floor
+    const floorGeo = new THREE.PlaneGeometry(60, 60);
+    const floorMat = new THREE.ShadowMaterial({ opacity: 0.12 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = 0;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const gridHelper = new THREE.GridHelper(24, 24, 0x006e2f, 0xe2e8f0);
+    gridHelper.position.y = 0.01;
+    scene.add(gridHelper);
+
+    // ==========================================
+    // 2. MATERIALS & COLOR PALETTE
+    // ==========================================
+    let isXRayMode = true;
+
+    // Metals
+    const metalAluminum = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      metalness: 0.85,
+      roughness: 0.25,
+    });
+
+    const darkAlloy = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      metalness: 0.7,
+      roughness: 0.35,
+    });
+
+    const cluckGreenMat = new THREE.MeshStandardMaterial({
+      color: 0x006e2f,
+      metalness: 0.2,
+      roughness: 0.35,
+    });
+
+    const servoBodyMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7, // RC Servo Blue
+      metalness: 0.1,
+      roughness: 0.3,
+    });
+
+    const servoHornMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      metalness: 0.1,
+      roughness: 0.4,
+    });
+
+    // Acrylic / Glass for Hoppers (Translucent X-Ray)
+    const acrylicMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      metalness: 0.05,
+      roughness: 0.12,
+      transparent: true,
+      opacity: 0.38,
+      transmission: 0.75,
+      ior: 1.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+
+    // Feed Ingredient Materials
+    const ingredientColors = {
+      corn: 0xf59e0b,    // Jagung Giling
+      bran: 0xb45309,    // Dedak Padi
+      sbm: 0xd97706,     // Bungkil Kedelai
+      premix: 0x10b981   // Premix / Mineral
+    };
+
+    const grainMats = {
+      corn: new THREE.MeshStandardMaterial({ color: ingredientColors.corn, roughness: 0.6 }),
+      bran: new THREE.MeshStandardMaterial({ color: ingredientColors.bran, roughness: 0.7 }),
+      sbm: new THREE.MeshStandardMaterial({ color: ingredientColors.sbm, roughness: 0.65 }),
+      premix: new THREE.MeshStandardMaterial({ color: ingredientColors.premix, roughness: 0.55 }),
+    };
+
+    // ==========================================
+    // 3. CLUCKDISPENSER 3D STRUCTURAL MODELING
+    // ==========================================
+    const machineGroup = new THREE.Group();
+    scene.add(machineGroup);
+
+    // ------------------------------------------
+    // A. CHASSIS FRAME & LEGS (Stainless Columns)
+    // ------------------------------------------
+    const legGeo = new THREE.CylinderGeometry(0.08, 0.08, 9.5, 16);
+    const legPositions = [
+      [2.3, 4.75, 2.3],
+      [-2.3, 4.75, 2.3],
+      [-2.3, 4.75, -2.3],
+      [2.3, 4.75, -2.3]
+    ];
+
+    legPositions.forEach(pos => {
+      const leg = new THREE.Mesh(legGeo, metalAluminum);
+      leg.position.set(...pos);
+      leg.castShadow = true;
+      leg.receiveShadow = true;
+      machineGroup.add(leg);
+
+      // Rubber foot at bottom
+      const footGeo = new THREE.CylinderGeometry(0.16, 0.18, 0.2, 16);
+      const foot = new THREE.Mesh(footGeo, darkAlloy);
+      foot.position.set(pos[0], 0.1, pos[2]);
+      machineGroup.add(foot);
+    });
+
+    // Lower Catch Tray / Finished Feed Bucket on ground
+    const bucketGeo = new THREE.CylinderGeometry(1.6, 1.2, 1.0, 32);
+    const bucket = new THREE.Mesh(bucketGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
+    bucket.position.set(0, 0.5, 0);
+    bucket.receiveShadow = true;
+    machineGroup.add(bucket);
+
+    // ------------------------------------------
+    // B. LAYER 3: MIXER CHAMBER (Pencampuran Bahan)
+    // ------------------------------------------
+    // Cylinder at Y = 1.3 to 3.2
+    const mixerChamberGeo = new THREE.CylinderGeometry(1.5, 1.5, 1.9, 32, 1, true);
+    const mixerChamber = new THREE.Mesh(mixerChamberGeo, acrylicMat);
+    mixerChamber.position.set(0, 2.25, 0);
+    mixerChamber.castShadow = true;
+    machineGroup.add(mixerChamber);
+
+    // Mixer Flanges (Top & Bottom Rings)
+    const ringGeo = new THREE.TorusGeometry(1.5, 0.06, 16, 32);
+    const ringMat = darkAlloy;
+    const mixerTopRing = new THREE.Mesh(ringGeo, ringMat);
+    mixerTopRing.rotation.x = Math.PI / 2;
+    mixerTopRing.position.set(0, 3.2, 0);
+    machineGroup.add(mixerTopRing);
+
+    const mixerBottomRing = new THREE.Mesh(ringGeo, ringMat);
+    mixerBottomRing.rotation.x = Math.PI / 2;
+    mixerBottomRing.position.set(0, 1.3, 0);
+    machineGroup.add(mixerBottomRing);
+
+    // Bottom Discharge Funnel from Mixer to Bucket
+    const mixerDischargeGeo = new THREE.ConeGeometry(1.5, 0.6, 32, 1, true);
+    const mixerDischarge = new THREE.Mesh(mixerDischargeGeo, metalAluminum);
+    mixerDischarge.rotation.x = Math.PI;
+    mixerDischarge.position.set(0, 1.0, 0);
+    machineGroup.add(mixerDischarge);
+
+    // Mixer Shaft & Spiral Ribbon Impeller
+    const mixerShaftGroup = new THREE.Group();
+    mixerShaftGroup.position.set(0, 2.25, 0);
+    machineGroup.add(mixerShaftGroup);
+
+    const shaftCoreGeo = new THREE.CylinderGeometry(0.08, 0.08, 2.1, 16);
+    const shaftCore = new THREE.Mesh(shaftCoreGeo, metalAluminum);
+    mixerShaftGroup.add(shaftCore);
+
+    // Spiral / Ribbon Mixer Agitator Blades
+    const spiralGroup = new THREE.Group();
+    const bladeArmGeo = new THREE.CylinderGeometry(0.03, 0.03, 2.5, 12);
+    const ribbonSegmentCount = 48;
+    const ribbonRadius = 1.25;
+
+    for (let i = 0; i < ribbonSegmentCount; i++) {
+      const t = (i / ribbonSegmentCount) * Math.PI * 4; // 2 full turns
+      const y = (i / ribbonSegmentCount) * 1.8 - 0.9;
+      const x = Math.cos(t) * ribbonRadius;
+      const z = Math.sin(t) * ribbonRadius;
+
+      const segGeo = new THREE.BoxGeometry(0.12, 0.05, 0.25);
+      const seg = new THREE.Mesh(segGeo, cluckGreenMat);
+      seg.position.set(x, y, z);
+      seg.rotation.y = -t;
+      seg.rotation.x = 0.35;
+      spiralGroup.add(seg);
+    }
+
+    // Cross Support Arms
+    for (let h = -0.7; h <= 0.7; h += 0.7) {
+      const arm = new THREE.Mesh(bladeArmGeo, metalAluminum);
+      arm.rotation.z = Math.PI / 2;
+      arm.rotation.y = h * 2;
+      arm.position.y = h;
+      spiralGroup.add(arm);
+    }
+    mixerShaftGroup.add(spiralGroup);
+
+    // Mixer Electric Motor on bracket (mounted on side of layer 3)
+    const motorGroup = new THREE.Group();
+    motorGroup.position.set(1.9, 2.7, 0);
+    const motorGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.8, 20);
+    const motor = new THREE.Mesh(motorGeo, darkAlloy);
+    motor.rotation.z = Math.PI / 2;
+    motorGroup.add(motor);
+
+    const motorGearbox = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), cluckGreenMat);
+    motorGearbox.position.set(-0.35, 0, 0);
+    motorGroup.add(motorGearbox);
+    machineGroup.add(motorGroup);
+
+    // ------------------------------------------
+    // C. LAYER 2: TABUNG MENGERUCUT (HOPPER TIMBANGAN)
+    // ------------------------------------------
+    // Cylindrical Top + Conical Funnel Bottom
+    // Total Y: from 3.6 to 7.8
+    const hopperUpperCylGeo = new THREE.CylinderGeometry(2.1, 2.1, 1.8, 32, 1, true);
+    const hopperUpperCyl = new THREE.Mesh(hopperUpperCylGeo, acrylicMat);
+    hopperUpperCyl.position.set(0, 6.9, 0);
+    machineGroup.add(hopperUpperCyl);
+
+    // Conical Funnel: R1 = 2.1, R2 = 0.55, H = 2.4 (from Y = 6.0 down to Y = 3.6)
+    const hopperFunnelGeo = new THREE.CylinderGeometry(2.1, 0.55, 2.4, 32, 1, true);
+    const hopperFunnel = new THREE.Mesh(hopperFunnelGeo, acrylicMat);
+    hopperFunnel.position.set(0, 4.8, 0);
+    machineGroup.add(hopperFunnel);
+
+    // Structural Aluminum Rings for Hopper
+    const hopperTopRing = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.08, 16, 32), metalAluminum);
+    hopperTopRing.rotation.x = Math.PI / 2;
+    hopperTopRing.position.set(0, 7.8, 0);
+    machineGroup.add(hopperTopRing);
+
+    const hopperMidRing = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.07, 16, 32), metalAluminum);
+    hopperMidRing.rotation.x = Math.PI / 2;
+    hopperMidRing.position.set(0, 6.0, 0);
+    machineGroup.add(hopperMidRing);
+
+    // Inside Layer 2: Precision Weighing Cup (Wadah Timbang) suspended on Load Cell
+    const weighCupGeo = new THREE.CylinderGeometry(1.5, 0.45, 1.6, 24, 1, false);
+    const weighCupMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.2,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.65
+    });
+    const weighCup = new THREE.Mesh(weighCupGeo, weighCupMat);
+    weighCup.position.set(0, 5.0, 0);
+    machineGroup.add(weighCup);
+
+    // Load Cell Sensor Bar (Cantilever Beam)
+    const loadCellGroup = new THREE.Group();
+    loadCellGroup.position.set(0.9, 5.7, 0);
+    const loadCellBeam = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.2, 0.3), metalAluminum);
+    loadCellGroup.add(loadCellBeam);
+
+    // Load cell strain gauge label & wiring detail
+    const gaugeDecal = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.21, 0.31), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    loadCellGroup.add(gaugeDecal);
+    machineGroup.add(loadCellGroup);
+
+    // ------------------------------------------
+    // D. SERVO GATE 2 (Katup Timbangan di bawah Wadah Timbang)
+    // ------------------------------------------
+    const servo2Group = new THREE.Group();
+    servo2Group.position.set(0.35, 4.15, 0); // Positioned near bottom chute of weighing cup
+    machineGroup.add(servo2Group);
+
+    const servo2Body = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.45, 0.22), servoBodyMat);
+    servo2Group.add(servo2Body);
+
+    const servo2Horn = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.26, 12), servoHornMat);
+    servo2Horn.rotation.x = Math.PI / 2;
+    servo2Horn.position.set(-0.1, 0.1, 0);
+    servo2Group.add(servo2Horn);
+
+    // Flap Gate 2 (Swings to open discharge into Mixer)
+    const flap2Pivot = new THREE.Group();
+    flap2Pivot.position.set(0.18, 4.15, 0);
+    const flap2Plate = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.04, 24), darkAlloy);
+    flap2Plate.position.set(-0.25, 0, 0);
+    flap2Pivot.add(flap2Plate);
+    machineGroup.add(flap2Pivot);
+
+    // ------------------------------------------
+    // E. ALAS PEMUTAR 360 DERAJAT (Rotary Carousel Selector Disk)
+    // ------------------------------------------
+    // Located at Y = 8.0 to 8.4
+    const turntableBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.35, 2.35, 0.22, 48),
+      darkAlloy
+    );
+    turntableBase.position.set(0, 8.0, 0);
+    machineGroup.add(turntableBase);
+
+    // The 360° Rotating Disc Assembly
+    const carouselRotor = new THREE.Group();
+    carouselRotor.position.set(0, 8.22, 0);
+    machineGroup.add(carouselRotor);
+
+    const rotorPlate = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.3, 2.3, 0.18, 48),
+      metalAluminum
+    );
+    carouselRotor.add(rotorPlate);
+
+    // Gear teeth visual pattern around perimeter of rotary disk
+    const gearRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.31, 0.04, 12, 64),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9 })
+    );
+    gearRing.rotation.x = Math.PI / 2;
+    carouselRotor.add(gearRing);
+
+    // ------------------------------------------
+    // F. SERVO GATE 1 (Katup Pemilih Bahan Atas)
+    // ------------------------------------------
+    // Stationary discharge drop port located at angle 0 (front-right: X = 1.35, Z = 0)
+    const dropPortX = 1.35;
+    const dropPortZ = 0;
+
+    const servo1Group = new THREE.Group();
+    servo1Group.position.set(dropPortX + 0.35, 7.85, dropPortZ);
+    machineGroup.add(servo1Group);
+
+    const servo1Body = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.45, 0.22), servoBodyMat);
+    servo1Group.add(servo1Body);
+
+    const servo1Horn = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.26, 12), servoHornMat);
+    servo1Horn.rotation.x = Math.PI / 2;
+    servo1Horn.position.set(-0.1, 0.1, 0);
+    servo1Group.add(servo1Horn);
+
+    // Flap Gate 1 that swings open / closed under the active port
+    const flap1Pivot = new THREE.Group();
+    flap1Pivot.position.set(dropPortX, 7.82, dropPortZ);
+    const flap1Plate = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.04, 20), darkAlloy);
+    flap1Plate.position.set(0.18, 0, 0);
+    flap1Pivot.add(flap1Plate);
+    machineGroup.add(flap1Pivot);
+
+    // ------------------------------------------
+    // G. LAYER 1: 4 TABUNG SILO MELINGKAR (Bahan Baku)
+    // ------------------------------------------
+    // Mounted on top of the carousel rotor plate (Y = 8.35 to 12.0)
+    const siloRadius = 1.35;
+    const siloHeight = 3.2;
+    const siloDiameter = 0.85;
+
+    const silosData = [
+      { id: 0, name: 'Jagung Giling', color: ingredientColors.corn, angle: 0, stock: 500 },
+      { id: 1, name: 'Dedak Padi', color: ingredientColors.bran, angle: Math.PI / 2, stock: 200 },
+      { id: 2, name: 'Bungkil Kedelai', color: ingredientColors.sbm, angle: Math.PI, stock: 250 },
+      { id: 3, name: 'Premix & Mineral', color: ingredientColors.premix, angle: Math.PI * 1.5, stock: 50 },
+    ];
+
+    const siloCanisters = [];
+
+    silosData.forEach((silo, idx) => {
+      const siloGroup = new THREE.Group();
+      const x = Math.cos(silo.angle) * siloRadius;
+      const z = Math.sin(silo.angle) * siloRadius;
+      siloGroup.position.set(x, 1.7, z);
+
+      // Acrylic Tube Cylinder
+      const tubeGeo = new THREE.CylinderGeometry(siloDiameter / 2, siloDiameter / 2, siloHeight, 28, 1, true);
+      const tube = new THREE.Mesh(tubeGeo, acrylicMat);
+      siloGroup.add(tube);
+
+      // Bottom Funnel Chute targeting selector plate
+      const funnelGeo = new THREE.ConeGeometry(siloDiameter / 2, 0.45, 24, 1, true);
+      const funnel = new THREE.Mesh(funnelGeo, metalAluminum);
+      funnel.rotation.x = Math.PI;
+      funnel.position.y = -siloHeight / 2 - 0.22;
+      siloGroup.add(funnel);
+
+      // Stainless Steel Top Cap
+      const capGeo = new THREE.CylinderGeometry(siloDiameter / 2 + 0.03, siloDiameter / 2 + 0.03, 0.18, 28);
+      const cap = new THREE.Mesh(capGeo, metalAluminum);
+      cap.position.y = siloHeight / 2 + 0.08;
+      siloGroup.add(cap);
+
+      // Handle on Cap
+      const handleGeo = new THREE.TorusGeometry(0.12, 0.025, 12, 20, Math.PI);
+      const handle = new THREE.Mesh(handleGeo, metalAluminum);
+      handle.position.y = siloHeight / 2 + 0.2;
+      siloGroup.add(handle);
+
+      // Internal Feed Pellets / Powder Level Mesh
+      const fillHeight = siloHeight * 0.75;
+      const fillGeo = new THREE.CylinderGeometry(siloDiameter / 2 - 0.02, siloDiameter / 2 - 0.02, fillHeight, 24);
+      const fillMat = new THREE.MeshStandardMaterial({
+        color: silo.color,
+        roughness: 0.7,
+        metalness: 0.1
+      });
+      const feedLevel = new THREE.Mesh(fillGeo, fillMat);
+      feedLevel.position.y = -siloHeight / 2 + fillHeight / 2;
+      siloGroup.add(feedLevel);
+
+      // Silo Identification Ring
+      const idRing = new THREE.Mesh(
+        new THREE.TorusGeometry(siloDiameter / 2 + 0.02, 0.03, 12, 28),
+        new THREE.MeshStandardMaterial({ color: silo.color, emissive: silo.color, emissiveIntensity: 0.2 })
+      );
+      idRing.rotation.x = Math.PI / 2;
+      idRing.position.y = siloHeight / 2 - 0.2;
+      siloGroup.add(idRing);
+
+      carouselRotor.add(siloGroup);
+
+      siloCanisters.push({
+        ...silo,
+        group: siloGroup,
+        feedLevelMesh: feedLevel,
+        initialHeight: fillHeight,
+        currentHeight: fillHeight
+      });
+    });
+
+    // Central Spindle Top Mast
+    const topMastGeo = new THREE.CylinderGeometry(0.12, 0.12, siloHeight + 0.4, 16);
+    const topMast = new THREE.Mesh(topMastGeo, metalAluminum);
+    topMast.position.y = 1.7;
+    carouselRotor.add(topMast);
+
+    // Top Reinforcement Spider Bracket
+    const spiderMat = darkAlloy;
+    silosData.forEach((s) => {
+      const armGeo = new THREE.BoxGeometry(siloRadius, 0.05, 0.08);
+      const arm = new THREE.Mesh(armGeo, spiderMat);
+      arm.position.set(Math.cos(s.angle) * (siloRadius / 2), 3.4, Math.sin(s.angle) * (siloRadius / 2));
+      arm.rotation.y = -s.angle;
+      carouselRotor.add(arm);
+    });
+
+    // ------------------------------------------
+    // H. ACCUMULATING MATERIAL PILES (Inside Hopper & Mixer)
+    // ------------------------------------------
+    // Pile in Layer 2 (Weigh Cup)
+    const layer2PileGeo = new THREE.ConeGeometry(0.85, 0.7, 24);
+    const layer2PileMat = new THREE.MeshStandardMaterial({ color: ingredientColors.corn, roughness: 0.8 });
+    const layer2Pile = new THREE.Mesh(layer2PileGeo, layer2PileMat);
+    layer2Pile.position.set(0, 4.4, 0);
+    layer2Pile.scale.set(0.001, 0.001, 0.001);
+    machineGroup.add(layer2Pile);
+
+    // Pile in Layer 3 (Mixer)
+    const layer3PileGeo = new THREE.CylinderGeometry(1.3, 0.9, 0.4, 28);
+    const layer3PileMat = new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.75 });
+    const layer3Pile = new THREE.Mesh(layer3PileGeo, layer3PileMat);
+    layer3Pile.position.set(0, 1.4, 0);
+    layer3Pile.scale.set(0.001, 0.001, 0.001);
+    machineGroup.add(layer3Pile);
+
+    // ------------------------------------------
+    // I. DYNAMIC PARTICLE STREAM SYSTEM
+    // ------------------------------------------
+    // Stream 1: From Silo through Servo 1 into Layer 2
+    const p1Count = 180;
+    const p1Geo = new THREE.BufferGeometry();
+    const p1Positions = new Float32Array(p1Count * 3);
+    const p1Velocities = [];
+
+    for (let i = 0; i < p1Count; i++) {
+      p1Positions[i * 3 + 0] = dropPortX + (Math.random() - 0.5) * 0.15;
+      p1Positions[i * 3 + 1] = 7.7 - Math.random() * 2.8;
+      p1Positions[i * 3 + 2] = dropPortZ + (Math.random() - 0.5) * 0.15;
+      p1Velocities.push({
+        y: -0.15 - Math.random() * 0.12,
+        rx: (Math.random() - 0.5) * 0.02,
+        rz: (Math.random() - 0.5) * 0.02
+      });
+    }
+
+    p1Geo.setAttribute('position', new THREE.BufferAttribute(p1Positions, 3));
+    const p1Mat = new THREE.PointsMaterial({
+      color: ingredientColors.corn,
+      size: 0.09,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.NormalBlending
+    });
+    const particleStream1 = new THREE.Points(p1Geo, p1Mat);
+    machineGroup.add(particleStream1);
+
+    // Stream 2: From Layer 2 through Servo 2 into Layer 3 (Mixer)
+    const p2Count = 140;
+    const p2Geo = new THREE.BufferGeometry();
+    const p2Positions = new Float32Array(p2Count * 3);
+    const p2Velocities = [];
+
+    for (let i = 0; i < p2Count; i++) {
+      p2Positions[i * 3 + 0] = (Math.random() - 0.5) * 0.2;
+      p2Positions[i * 3 + 1] = 4.1 - Math.random() * 2.2;
+      p2Positions[i * 3 + 2] = (Math.random() - 0.5) * 0.2;
+      p2Velocities.push({
+        y: -0.18 - Math.random() * 0.1,
+        rx: (Math.random() - 0.5) * 0.025,
+        rz: (Math.random() - 0.5) * 0.025
+      });
+    }
+
+    p2Geo.setAttribute('position', new THREE.BufferAttribute(p2Positions, 3));
+    const p2Mat = new THREE.PointsMaterial({
+      color: 0xd97706,
+      size: 0.1,
+      transparent: true,
+      opacity: 0
+    });
+    const particleStream2 = new THREE.Points(p2Geo, p2Mat);
+    machineGroup.add(particleStream2);
+
+    // ==========================================
+    // 4. ANIMATION STATES & SYSTEM LOGIC
+    // ==========================================
+    const state = {
+      carouselAngle: 0,          // Current angle (radians)
+      targetCarouselAngle: 0,    // Target angle (radians)
+      servo1Open: false,         // Flap 1 state
+      servo1Angle: 0,            // Flap 1 rotation (rad)
+      servo2Open: false,         // Flap 2 state
+      servo2Angle: 0,            // Flap 2 rotation (rad)
+      mixerRunning: false,       // Mixer active state
+      mixerSpeed: 0,             // Current RPM
+      currentWeight: 0,          // Live scale weight (g)
+      targetWeight: 1000,        // Total target (g)
+      activeSiloIndex: 0,        // Silo aligned with drop port
+      isAutoRunning: false,      // Automated dispensing mode
+      autoStep: 0,               // Automation step tracker
+      autoTimer: 0               // Timer helper
+    };
+
+    // Preset recipe definitions (CluckFeed standards)
+    const presets = {
+      'broiler-starter': [
+        { siloIndex: 0, name: 'Jagung Giling', target: 500, color: ingredientColors.corn },
+        { siloIndex: 1, name: 'Dedak Padi', target: 200, color: ingredientColors.bran },
+        { siloIndex: 2, name: 'Bungkil Kedelai (SBM)', target: 250, color: ingredientColors.sbm },
+        { siloIndex: 3, name: 'Premix & Mineral', target: 50, color: ingredientColors.premix }
+      ],
+      'broiler-finisher': [
+        { siloIndex: 0, name: 'Jagung Giling', target: 550, color: ingredientColors.corn },
+        { siloIndex: 1, name: 'Dedak Padi', target: 220, color: ingredientColors.bran },
+        { siloIndex: 2, name: 'Bungkil Kedelai (SBM)', target: 180, color: ingredientColors.sbm },
+        { siloIndex: 3, name: 'Premix & Mineral', target: 50, color: ingredientColors.premix }
+      ],
+      'layer-starter': [
+        { siloIndex: 0, name: 'Jagung Giling', target: 480, color: ingredientColors.corn },
+        { siloIndex: 1, name: 'Dedak Padi', target: 250, color: ingredientColors.bran },
+        { siloIndex: 2, name: 'Bungkil Kedelai (SBM)', target: 220, color: ingredientColors.sbm },
+        { siloIndex: 3, name: 'Premix & Mineral', target: 50, color: ingredientColors.premix }
+      ]
+    };
+
+    let activeRecipe = presets['broiler-starter'];
+
+    // Update active recipe from dropdown
+    document.getElementById('preset-selector').addEventListener('change', (e) => {
+      activeRecipe = presets[e.target.value] || presets['broiler-starter'];
+      resetBatchScale();
+    });
+
+    // Helper: Snap Carousel to Specific Silo
+    function rotateToSilo(index) {
+      // Silo angles: 0 -> 0°, 1 -> 90°, 2 -> 180°, 3 -> 270°
+      // Drop port is at 0°. To align Silo i over drop port, carousel angle must equal -angle_i
+      const targetRadian = (index * (Math.PI / 2));
+      state.targetCarouselAngle = -targetRadian;
+      state.activeSiloIndex = index;
+
+      // Update UI button highlights
+      document.querySelectorAll('.silo-pick-btn').forEach((btn, i) => {
+        btn.classList.toggle('active', i === index);
+      });
+      document.querySelectorAll('.silo-item').forEach((row, i) => {
+        row.classList.toggle('active', i === index);
+      });
+
+      const deg = (index * 90) % 360;
+      document.getElementById('lbl-carousel-angle').innerText = `${deg}° (Silo ${index + 1})`;
+      document.getElementById('range-carousel').value = deg;
+    }
+
+    // Carousel Slider Manual Control
+    const rangeCarousel = document.getElementById('range-carousel');
+    rangeCarousel.addEventListener('input', (e) => {
+      const deg = parseFloat(e.target.value);
+      state.targetCarouselAngle = -THREE.MathUtils.degToRad(deg);
+      document.getElementById('lbl-carousel-angle').innerText = `${Math.round(deg)}°`;
+    });
+
+    // Carousel Quick Pick Buttons
+    document.querySelectorAll('.silo-pick-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const angleDeg = parseFloat(btn.dataset.angle);
+        const idx = Math.round(angleDeg / 90) % 4;
+        rotateToSilo(idx);
+      });
+    });
+
+    // Servo 1 Manual Toggle
+    const toggleServo1 = document.getElementById('toggle-servo1');
+    toggleServo1.addEventListener('change', (e) => {
+      state.servo1Open = e.target.checked;
+    });
+
+    // Servo 2 Manual Toggle
+    const toggleServo2 = document.getElementById('toggle-servo2');
+    toggleServo2.addEventListener('change', (e) => {
+      state.servo2Open = e.target.checked;
+    });
+
+    // Mixer Manual Toggle
+    const toggleMixer = document.getElementById('toggle-mixer');
+    toggleMixer.addEventListener('change', (e) => {
+      state.mixerRunning = e.target.checked;
+    });
+
+    // Reset Scale Batch
+    function resetBatchScale() {
+      state.currentWeight = 0;
+      state.isAutoRunning = false;
+      state.servo1Open = false;
+      state.servo2Open = false;
+      state.mixerRunning = false;
+
+      toggleServo1.checked = false;
+      toggleServo2.checked = false;
+      toggleMixer.checked = false;
+
+      layer2Pile.scale.set(0.001, 0.001, 0.001);
+      layer3Pile.scale.set(0.001, 0.001, 0.001);
+
+      updateScaleHUD();
+      setStepperActive(1);
+      document.getElementById('system-status-text').innerText = 'Standby';
+    }
+
+    document.getElementById('btn-reset-batch').addEventListener('click', resetBatchScale);
+
+    // ==========================================
+    // 5. AUTOMATED RECIPE DISPENSING SEQUENCER
+    // ==========================================
+    const btnStartAuto = document.getElementById('btn-start-auto');
+    let autoCurrentItemIdx = 0;
+    let autoItemDispensedSoFar = 0;
+
+    btnStartAuto.addEventListener('click', () => {
+      if (state.isAutoRunning) {
+        state.isAutoRunning = false;
+        btnStartAuto.innerHTML = `<span class="material-symbols-outlined text-[18px]">play_circle</span><span>Jalankan Siklus Dispense Penuh</span>`;
+        btnStartAuto.classList.remove('btn-danger');
+        document.getElementById('system-status-text').innerText = 'Dibatalkan';
+        return;
+      }
+
+      // Start Sequence
+      state.isAutoRunning = true;
+      btnStartAuto.innerHTML = `<span class="material-symbols-outlined text-[18px]">pause_circle</span><span>Hentikan Siklus</span>`;
+      btnStartAuto.classList.add('btn-danger');
+
+      resetBatchScale();
+      state.isAutoRunning = true;
+      autoCurrentItemIdx = 0;
+      autoItemDispensedSoFar = 0;
+      state.autoStep = 'ROTATE_SILO';
+      state.autoTimer = 0;
+    });
+
+    function setStepperActive(stepNumber) {
+      for (let s = 1; s <= 5; s++) {
+        const el = document.getElementById(`flow-step-${s}`);
+        if (el) el.classList.toggle('active', s === stepNumber);
+      }
+    }
+
+    function runAutomatedSequence(delta) {
+      if (!state.isAutoRunning) return;
+
+      const currentItem = activeRecipe[autoCurrentItemIdx];
+
+      switch (state.autoStep) {
+        case 'ROTATE_SILO':
+          setStepperActive(1);
+          document.getElementById('system-status-text').innerText = `Memutar ke Silo ${currentItem.siloIndex + 1}: ${currentItem.name}`;
+          rotateToSilo(currentItem.siloIndex);
+
+          // Check if rotation has arrived close to target
+          const diff = Math.abs(state.carouselAngle - state.targetCarouselAngle);
+          if (diff < 0.03) {
+            state.autoTimer += delta;
+            if (state.autoTimer > 0.4) {
+              state.autoStep = 'OPEN_SERVO_1';
+              state.autoTimer = 0;
+            }
+          }
+          break;
+
+        case 'OPEN_SERVO_1':
+          setStepperActive(2);
+          document.getElementById('system-status-text').innerText = `Buka Servo 1 • Menakar ${currentItem.name}`;
+          state.servo1Open = true;
+          toggleServo1.checked = true;
+
+          // Set active stream color
+          p1Mat.color.setHex(currentItem.color);
+          layer2PileMat.color.setHex(currentItem.color);
+
+          state.autoStep = 'WEIGHING';
+          autoItemDispensedSoFar = 0;
+          break;
+
+        case 'WEIGHING':
+          setStepperActive(3);
+          const flowRate = 180; // grams per second
+          const added = flowRate * delta;
+          autoItemDispensedSoFar += added;
+          state.currentWeight += added;
+
+          document.getElementById('system-status-text').innerText = `Menimbang: ${Math.round(state.currentWeight)} g / 1000 g`;
+
+          // Grow Layer 2 pile
+          const pileScale = Math.min(1.2, (state.currentWeight / 1000) * 1.2);
+          layer2Pile.scale.set(pileScale, pileScale, pileScale);
+
+          // Drain the Silo feed level visually
+          const canister = siloCanisters[currentItem.siloIndex];
+          if (canister && canister.currentHeight > 0.4) {
+            canister.currentHeight -= delta * 0.12;
+            canister.feedLevelMesh.scale.y = canister.currentHeight / canister.initialHeight;
+          }
+
+          if (autoItemDispensedSoFar >= currentItem.target) {
+            // Close Servo 1
+            state.servo1Open = false;
+            toggleServo1.checked = false;
+            state.autoStep = 'CLOSE_SERVO_1';
+            state.autoTimer = 0;
+          }
+          break;
+
+        case 'CLOSE_SERVO_1':
+          state.autoTimer += delta;
+          if (state.autoTimer > 0.5) {
+            // Check if there are more ingredients in recipe
+            if (autoCurrentItemIdx + 1 < activeRecipe.length) {
+              autoCurrentItemIdx++;
+              state.autoStep = 'ROTATE_SILO';
+              state.autoTimer = 0;
+            } else {
+              // All 4 ingredients weighed in Layer 2! Ready to drop to mixer
+              state.autoStep = 'READY_DUMP';
+              state.autoTimer = 0;
+            }
+          }
+          break;
+
+        case 'READY_DUMP':
+          setStepperActive(4);
+          document.getElementById('system-status-text').innerText = 'Bobot 1000g Terpenuhi! Membuka Servo 2 ke Mixer';
+          state.autoTimer += delta;
+          if (state.autoTimer > 0.8) {
+            state.servo2Open = true;
+            toggleServo2.checked = true;
+            state.autoStep = 'DUMPING_TO_MIXER';
+            state.autoTimer = 0;
+          }
+          break;
+
+        case 'DUMPING_TO_MIXER':
+          state.autoTimer += delta;
+          // Collapse layer 2 pile, grow layer 3 pile
+          const dumpProgress = Math.min(1, state.autoTimer / 2.2);
+          const remScale = Math.max(0.001, (1 - dumpProgress) * 1.2);
+          layer2Pile.scale.set(remScale, remScale, remScale);
+
+          const l3Scale = Math.min(1.2, dumpProgress * 1.2);
+          layer3Pile.scale.set(l3Scale, l3Scale, l3Scale);
+
+          if (dumpProgress >= 1) {
+            state.servo2Open = false;
+            toggleServo2.checked = false;
+            state.autoStep = 'START_MIXING';
+            state.autoTimer = 0;
+          }
+          break;
+
+        case 'START_MIXING':
+          setStepperActive(5);
+          document.getElementById('system-status-text').innerText = 'Layer 3: Mengaduk Homogen Ransum (Ribbon Mixer)';
+          state.mixerRunning = true;
+          toggleMixer.checked = true;
+
+          state.autoTimer += delta;
+          if (state.autoTimer >= 6.0) { // 6 seconds mixing
+            state.mixerRunning = false;
+            toggleMixer.checked = false;
+            state.autoStep = 'COMPLETED';
+            state.autoTimer = 0;
+          }
+          break;
+
+        case 'COMPLETED':
+          state.isAutoRunning = false;
+          btnStartAuto.innerHTML = `<span class="material-symbols-outlined text-[18px]">check_circle</span><span>Batch Selesai! Racik Lagi</span>`;
+          btnStartAuto.classList.remove('btn-danger');
+          document.getElementById('system-status-text').innerText = 'Selesai: 1000g Ransum Siap Disajikan';
+          break;
+      }
+    }
+
+    // ==========================================
+    // 6. HUD DISPLAY UPDATE
+    // ==========================================
+    const hudWeight = document.getElementById('hud-weight');
+    const hudPercentage = document.getElementById('hud-percentage');
+    const hudProgressFill = document.getElementById('hud-progress-fill');
+
+    function updateScaleHUD() {
+      const wt = Math.max(0, state.currentWeight);
+      hudWeight.innerHTML = `${wt.toFixed(1)} <span>g</span>`;
+
+      const pct = Math.min(100, Math.round((wt / state.targetWeight) * 100));
+      hudPercentage.innerText = `${pct}%`;
+      hudProgressFill.style.width = `${pct}%`;
+    }
+
+    // ==========================================
+    // 7. CAMERA PRESETS & X-RAY TOGGLE
+    // ==========================================
+    const viewButtons = document.querySelectorAll('.pill-btn[data-view]');
+    viewButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        viewButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        const view = btn.dataset.view;
+        switch (view) {
+          case 'isometric':
+            moveCamera(9, 11, 13, 0, 5.5, 0);
+            break;
+          case 'front':
+            moveCamera(0, 5.5, 15, 0, 5.5, 0);
+            break;
+          case 'top':
+            moveCamera(0, 18, 0.1, 0, 8.5, 0);
+            break;
+          case 'weighing':
+            moveCamera(3, 5.5, 5, 0, 5.0, 0);
+            break;
+        }
+      });
+    });
+
+    let cameraLerp = null;
+    function moveCamera(px, py, pz, tx, ty, tz) {
+      cameraLerp = {
+        startPos: camera.position.clone(),
+        endPos: new THREE.Vector3(px, py, pz),
+        startTarget: controls.target.clone(),
+        endTarget: new THREE.Vector3(tx, ty, tz),
+        progress: 0
+      };
+    }
+
+    // ==========================================
+    // PANEL VISIBILITY TOGGLE (LEFT & RIGHT)
+    // ==========================================
+    const scaleCardPanel = document.getElementById('scale-card-panel');
+    const controlCardPanel = document.getElementById('control-card-panel');
+    const btnToggleLeft = document.getElementById('btn-toggle-left');
+    const btnToggleRight = document.getElementById('btn-toggle-right');
+    const btnCloseScale = document.getElementById('btn-close-scale');
+    const btnCloseControl = document.getElementById('btn-close-control');
+    const edgeBtnLeft = document.getElementById('edge-btn-left');
+    const edgeBtnRight = document.getElementById('edge-btn-right');
+
+    let leftPanelVisible = true;
+    let rightPanelVisible = true;
+
+    function setLeftPanelVisible(visible) {
+      leftPanelVisible = visible;
+      if (scaleCardPanel) scaleCardPanel.classList.toggle('collapsed', !visible);
+      if (btnToggleLeft) btnToggleLeft.classList.toggle('active', visible);
+      if (edgeBtnLeft) edgeBtnLeft.classList.toggle('show', !visible);
+    }
+
+    function setRightPanelVisible(visible) {
+      rightPanelVisible = visible;
+      if (controlCardPanel) controlCardPanel.classList.toggle('collapsed', !visible);
+      if (btnToggleRight) btnToggleRight.classList.toggle('active', visible);
+      if (edgeBtnRight) edgeBtnRight.classList.toggle('show', !visible);
+    }
+
+    if (btnToggleLeft) btnToggleLeft.addEventListener('click', () => setLeftPanelVisible(!leftPanelVisible));
+    if (btnCloseScale) btnCloseScale.addEventListener('click', () => setLeftPanelVisible(false));
+    if (edgeBtnLeft) edgeBtnLeft.addEventListener('click', () => setLeftPanelVisible(true));
+
+    if (btnToggleRight) btnToggleRight.addEventListener('click', () => setRightPanelVisible(!rightPanelVisible));
+    if (btnCloseControl) btnCloseControl.addEventListener('click', () => setRightPanelVisible(false));
+    if (edgeBtnRight) edgeBtnRight.addEventListener('click', () => setRightPanelVisible(true));
+
+    // X-Ray Mode Toggle
+    const btnToggleXray = document.getElementById('btn-toggle-xray');
+    if (btnToggleXray) {
+      btnToggleXray.addEventListener('click', () => {
+        isXRayMode = !isXRayMode;
+        acrylicMat.opacity = isXRayMode ? 0.38 : 0.88;
+        acrylicMat.transmission = isXRayMode ? 0.75 : 0.2;
+        btnToggleXray.innerHTML = `<span class="material-symbols-outlined text-[16px]">opacity</span> X-Ray: ${isXRayMode ? 'On' : 'Off'}`;
+      });
+    }
+
+    // Help Modal
+    const helpModal = document.getElementById('help-modal');
+    const btnOpenHelp = document.getElementById('btn-open-help');
+    if (btnOpenHelp && helpModal) {
+      btnOpenHelp.addEventListener('click', () => helpModal.classList.add('open'));
+    }
+    const btnCloseHelp = document.getElementById('btn-close-help');
+    if (btnCloseHelp && helpModal) {
+      btnCloseHelp.addEventListener('click', () => helpModal.classList.remove('open'));
+    }
+    if (helpModal) {
+      helpModal.addEventListener('click', (e) => {
+        if (e.target === helpModal) helpModal.classList.remove('open');
+      });
+    }
+
+    // ==========================================
+    // 8. 3D SPATIAL TAGS PROJECTION & HOVER RAYCASTER
+    // ==========================================
+    const tags = [
+      { id: 'tag-layer1', pos: new THREE.Vector3(0, 11.2, 0) },
+      { id: 'tag-servo1', pos: new THREE.Vector3(1.35, 7.8, 0) },
+      { id: 'tag-layer2', pos: new THREE.Vector3(0, 5.8, 0) },
+      { id: 'tag-servo2', pos: new THREE.Vector3(0.35, 4.1, 0) },
+      { id: 'tag-layer3', pos: new THREE.Vector3(0, 2.2, 0) },
+    ];
+
+    // Invisible Hitbox Meshes for Accurate Hover Detection per Section
+    const hitboxes = [];
+    const hitboxMat = new THREE.MeshBasicMaterial({ visible: false });
+
+    // Hitbox 1: Layer 1 Silos & Rotary Turntable (Y: 8.2 to 12.8)
+    const hb1 = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 4.6, 16), hitboxMat);
+    hb1.position.set(0, 10.4, 0);
+    hb1.userData.partId = 'tag-layer1';
+    scene.add(hb1);
+    hitboxes.push(hb1);
+
+    // Hitbox 2: Servo 1 (Around X: 1.35, Y: 7.85, Z: 0)
+    const hbS1 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 1.2), hitboxMat);
+    hbS1.position.set(1.35, 7.85, 0);
+    hbS1.userData.partId = 'tag-servo1';
+    scene.add(hbS1);
+    hitboxes.push(hbS1);
+
+    // Hitbox 3: Layer 2 Hopper & Load Cell (Y: 4.4 to 7.8)
+    const hb2 = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 0.8, 3.4, 16), hitboxMat);
+    hb2.position.set(0, 5.9, 0);
+    hb2.userData.partId = 'tag-layer2';
+    scene.add(hb2);
+    hitboxes.push(hb2);
+
+    // Hitbox 4: Servo 2 (Around X: 0.35, Y: 4.15, Z: 0)
+    const hbS2 = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.8, 1.0), hitboxMat);
+    hbS2.position.set(0.35, 4.15, 0);
+    hbS2.userData.partId = 'tag-servo2';
+    scene.add(hbS2);
+    hitboxes.push(hbS2);
+
+    // Hitbox 5: Layer 3 Mixer Chamber (Y: 1.0 to 3.5)
+    const hb3 = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.6, 2.6, 16), hitboxMat);
+    hb3.position.set(0, 2.25, 0);
+    hb3.userData.partId = 'tag-layer3';
+    scene.add(hb3);
+    hitboxes.push(hb3);
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2(-999, -999);
+    let activeHoveredPart = null;
+    let touchTimer = null;
+
+    window.addEventListener('pointermove', (e) => {
+      // Ignore if pointer is over any interactive UI panel
+      if (e.target && e.target.closest && e.target.closest('.interactive')) {
+        pointer.set(-999, -999);
+        activeHoveredPart = null;
+        return;
+      }
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    });
+
+    window.addEventListener('pointerleave', () => {
+      pointer.set(-999, -999);
+      activeHoveredPart = null;
+    });
+
+    // Mobile tap support: tap on section shows tooltip for 3 seconds
+    window.addEventListener('pointerdown', (e) => {
+      if (e.target && e.target.closest && e.target.closest('.interactive')) return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const intersects = raycaster.intersectObjects(hitboxes, false);
+      if (intersects.length > 0) {
+        activeHoveredPart = intersects[0].object.userData.partId;
+        if (touchTimer) clearTimeout(touchTimer);
+        touchTimer = setTimeout(() => {
+          activeHoveredPart = null;
+          touchTimer = null;
+        }, 3000);
+      }
+    });
+
+    function updateSpatialTags() {
+      const wp = new THREE.Vector3();
+      tags.forEach(t => {
+        const el = document.getElementById(t.id);
+        if (!el) return;
+
+        wp.copy(t.pos);
+        wp.project(camera);
+
+        // Hide if behind camera
+        if (wp.z > 1) {
+          el.style.opacity = '0';
+          el.style.visibility = 'hidden';
+          return;
+        }
+
+        const x = (wp.x * 0.5 + 0.5) * window.innerWidth;
+        const y = (-(wp.y * 0.5) + 0.5) * window.innerHeight;
+
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+
+        if (activeHoveredPart === t.id) {
+          el.classList.add('visible');
+        } else {
+          el.classList.remove('visible');
+        }
+      });
+    }
+
+    // ==========================================
+    // 9. ANIMATION LOOP (Clock & RAF)
+    // ==========================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = Math.min(clock.getDelta(), 0.1);
+
+      // Camera Smooth Interpolation
+      if (cameraLerp) {
+        cameraLerp.progress += delta * 2.5;
+        if (cameraLerp.progress >= 1) {
+          camera.position.copy(cameraLerp.endPos);
+          controls.target.copy(cameraLerp.endTarget);
+          cameraLerp = null;
+        } else {
+          camera.position.lerpVectors(cameraLerp.startPos, cameraLerp.endPos, cameraLerp.progress);
+          controls.target.lerpVectors(cameraLerp.startTarget, cameraLerp.endTarget, cameraLerp.progress);
+        }
+      }
+
+      controls.update();
+
+      // Smooth Carousel Rotation to target angle
+      state.carouselAngle += (state.targetCarouselAngle - state.carouselAngle) * 0.08;
+      carouselRotor.rotation.y = state.carouselAngle;
+
+      // Servo Gate 1 Flap Motion (0 = closed, -1.3 rad = 75° open)
+      const targetFlap1 = state.servo1Open ? -1.3 : 0;
+      state.servo1Angle += (targetFlap1 - state.servo1Angle) * 0.18;
+      flap1Pivot.rotation.z = state.servo1Angle;
+      servo1Horn.rotation.x = Math.PI / 2 + state.servo1Angle;
+
+      // Servo Gate 2 Flap Motion
+      const targetFlap2 = state.servo2Open ? 1.3 : 0;
+      state.servo2Angle += (targetFlap2 - state.servo2Angle) * 0.18;
+      flap2Pivot.rotation.z = state.servo2Angle;
+      servo2Horn.rotation.x = Math.PI / 2 + state.servo2Angle;
+
+      // Mixer Shaft Rotation in Layer 3
+      if (state.mixerRunning) {
+        state.mixerSpeed += (8.0 - state.mixerSpeed) * 0.06;
+      } else {
+        state.mixerSpeed += (0.0 - state.mixerSpeed) * 0.04;
+      }
+      mixerShaftGroup.rotation.y += state.mixerSpeed * delta;
+
+      // Stream 1 Particles Animation (Silo -> Layer 2)
+      if (state.servo1Open) {
+        p1Mat.opacity = Math.min(0.9, p1Mat.opacity + delta * 3);
+        const pos = p1Geo.attributes.position.array;
+        for (let i = 0; i < p1Count; i++) {
+          pos[i * 3 + 1] += p1Velocities[i].y;
+          pos[i * 3 + 0] += p1Velocities[i].rx;
+          pos[i * 3 + 2] += p1Velocities[i].rz;
+
+          // Recycle particles to top of drop port
+          if (pos[i * 3 + 1] < 4.8) {
+            pos[i * 3 + 0] = dropPortX + (Math.random() - 0.5) * 0.12;
+            pos[i * 3 + 1] = 7.75;
+            pos[i * 3 + 2] = dropPortZ + (Math.random() - 0.5) * 0.12;
+          }
+        }
+        p1Geo.attributes.position.needsUpdate = true;
+      } else {
+        p1Mat.opacity = Math.max(0, p1Mat.opacity - delta * 4);
+      }
+
+      // Stream 2 Particles Animation (Layer 2 -> Mixer)
+      if (state.servo2Open) {
+        p2Mat.opacity = Math.min(0.9, p2Mat.opacity + delta * 3);
+        const pos2 = p2Geo.attributes.position.array;
+        for (let i = 0; i < p2Count; i++) {
+          pos2[i * 3 + 1] += p2Velocities[i].y;
+          pos2[i * 3 + 0] += p2Velocities[i].rx;
+          pos2[i * 3 + 2] += p2Velocities[i].rz;
+
+          if (pos2[i * 3 + 1] < 1.7) {
+            pos2[i * 3 + 0] = (Math.random() - 0.5) * 0.18;
+            pos2[i * 3 + 1] = 4.15;
+            pos2[i * 3 + 2] = (Math.random() - 0.5) * 0.18;
+          }
+        }
+        p2Geo.attributes.position.needsUpdate = true;
+      } else {
+        p2Mat.opacity = Math.max(0, p2Mat.opacity - delta * 4);
+      }
+
+      // Automated Flow Step Execution
+      runAutomatedSequence(delta);
+
+      // HUD Scale Refresh
+      updateScaleHUD();
+
+      // Raycast Hover Detection on Hitboxes
+      if (!touchTimer) {
+        raycaster.setFromCamera(pointer, camera);
+        const intersects = raycaster.intersectObjects(hitboxes, false);
+        if (intersects.length > 0) {
+          activeHoveredPart = intersects[0].object.userData.partId;
+          canvas.style.cursor = 'pointer';
+        } else {
+          activeHoveredPart = null;
+          canvas.style.cursor = 'default';
+        }
+      }
+
+      // Spatial Labels Projection
+      updateSpatialTags();
+
+      // Render Scene
+      renderer.render(scene, camera);
+    }
+
+    animate();
+
+    // ==========================================
+    // 10. WINDOW RESIZE HANDLER
+    // ==========================================
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+  </script>
+</body>
+</html>
